@@ -76,3 +76,44 @@ func TestSetSecretErrorsDoNotEchoTheValue(t *testing.T) {
 		t.Fatalf("error echoes the secret: %v", err)
 	}
 }
+
+func TestEnvLandsInTheBudServicesEnv(t *testing.T) {
+	values, secrets, err := Overrides{
+		Values:    []string{"bud.microservices.budapp.env.LOG_LEVEL=info"},
+		Env:       []string{"budapp.LOG_LEVEL=debug", "budapp.URLS=a=b,c.d", "global.TZ=UTC"},
+		SecretEnv: []string{"budcluster.API_TOKEN=s3cret"},
+	}.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	services := values["bud"]["microservices"].(map[string]any)
+	budapp := services["budapp"].(map[string]any)["env"].(map[string]any)
+	if budapp["LOG_LEVEL"] != "debug" {
+		t.Errorf("--env must win over --set: %#v", budapp["LOG_LEVEL"])
+	}
+	if budapp["URLS"] != "a=b,c.d" {
+		t.Errorf("--env must keep the value literally: %#v", budapp["URLS"])
+	}
+	if services["global"].(map[string]any)["env"].(map[string]any)["TZ"] != "UTC" {
+		t.Errorf("--env global was not routed: %#v", services["global"])
+	}
+	secret := secrets["bud"]["microservices"].(map[string]any)["budcluster"].(map[string]any)["env"].(map[string]any)
+	if secret["API_TOKEN"] != "s3cret" {
+		t.Errorf("--env-secret was not routed to bud's secrets: %#v", secrets)
+	}
+	if _, leaked := services["budcluster"]; leaked {
+		t.Error("an --env-secret value landed in the public values")
+	}
+}
+
+func TestEnvRejectsMalformedEntriesWithoutEchoingSecrets(t *testing.T) {
+	for _, entry := range []string{"LOG_LEVEL=debug", "budapp.LOG-LEVEL=debug", ".X=1", "budapp.X"} {
+		if _, _, err := (Overrides{Env: []string{entry}}).Resolve(); err == nil {
+			t.Errorf("--env %s was accepted", entry)
+		}
+	}
+	_, _, err := Overrides{SecretEnv: []string{"budapp.BAD-NAME=super-secret-value"}}.Resolve()
+	if err == nil || strings.Contains(err.Error(), "super-secret-value") {
+		t.Fatalf("--env-secret error must name the key only: %v", err)
+	}
+}

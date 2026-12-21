@@ -3,6 +3,7 @@ package install
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/BudEcosystem/budctl/install/components"
@@ -22,16 +23,21 @@ type Overrides struct {
 	JSONValues   []string // --set-json
 	// SecretValues use --set syntax and land in the component's SOPS file.
 	SecretValues []string // --set-secret
+	// Env are extra environment variables for one Bud service, as
+	// <service>.<NAME>=<value> (--env). The value is taken literally.
+	Env []string
+	// SecretEnv are like Env but land in bud's SOPS file (--env-secret).
+	SecretEnv []string
 }
 
 // Empty reports whether no override was given.
 func (o Overrides) Empty() bool {
-	return len(o.ValueFiles)+len(o.Values)+len(o.StringValues)+len(o.FileValues)+len(o.JSONValues)+len(o.SecretValues) == 0
+	return len(o.ValueFiles)+len(o.Values)+len(o.StringValues)+len(o.FileValues)+len(o.JSONValues)+len(o.SecretValues)+len(o.Env)+len(o.SecretEnv) == 0
 }
 
 // Resolve parses the overrides into per-component values and secrets.
 // Precedence follows Helm: values files first, then --set-json, --set,
-// --set-string and --set-file, each later one winning.
+// --set-string and --set-file, each later one winning. --env comes last.
 func (o Overrides) Resolve() (values, secrets map[string]map[string]any, err error) {
 	merged := map[string]any{}
 	for _, entry := range o.ValueFiles {
@@ -73,6 +79,9 @@ func (o Overrides) Resolve() (values, secrets map[string]map[string]any, err err
 			return nil, nil, fmt.Errorf("--set-file %s: %w", v, err)
 		}
 	}
+	if err := setEnv(merged, o.Env, "--env", true); err != nil {
+		return nil, nil, err
+	}
 	if values, err = route(merged, "--set"); err != nil {
 		return nil, nil, err
 	}
@@ -85,10 +94,51 @@ func (o Overrides) Resolve() (values, secrets map[string]map[string]any, err err
 			return nil, nil, fmt.Errorf("--set-secret %s: %w", key, err)
 		}
 	}
+	if err := setEnv(secretMap, o.SecretEnv, "--env-secret", false); err != nil {
+		return nil, nil, err
+	}
 	if secrets, err = route(secretMap, "--set-secret"); err != nil {
 		return nil, nil, err
 	}
 	return values, secrets, nil
+}
+
+// envName is what a POSIX shell accepts as a variable name.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// setEnv puts each <service>.<NAME>=<value> entry at
+// bud.microservices.<service>.env.<NAME>, the map bud's chart renders into
+// that service's container env. global is bud's shared ConfigMap, which
+// every service loads. echo is false for secrets, so errors name the key only.
+func setEnv(tree map[string]any, entries []string, flag string, echo bool) error {
+	for _, entry := range entries {
+		key, value, ok := strings.Cut(entry, "=")
+		service, name, dotted := strings.Cut(key, ".")
+		shown := key
+		if echo {
+			shown = entry
+		}
+		if !ok || !dotted || service == "" {
+			return fmt.Errorf("%s %s: expected <service>.<NAME>=<value>, as in budapp.LOG_LEVEL=debug", flag, shown)
+		}
+		if !envName.MatchString(name) {
+			return fmt.Errorf("%s %s: %q is not an environment variable name", flag, shown, name)
+		}
+		node := tree
+		for _, step := range []string{"bud", "microservices", service, "env"} {
+			next, isMap := node[step].(map[string]any)
+			if !isMap {
+				if node[step] != nil {
+					return fmt.Errorf("%s %s: bud.microservices.%s.env is not a map", flag, shown, service)
+				}
+				next = map[string]any{}
+				node[step] = next
+			}
+			node = next
+		}
+		node[name] = value
+	}
+	return nil
 }
 
 // route splits a merged override tree by its top-level key, the component.

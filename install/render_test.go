@@ -300,3 +300,22 @@ func TestSkipComponentLeavesItOutEverywhere(t *testing.T) {
 		}
 	}
 }
+
+// NOTE: [AGENT]: --env lands in the same env map the derived credentials use,
+// so the operator's variables must merge with them, not replace them.
+func TestEnvOverridesMergeWithDerivedServiceEnv(t *testing.T) {
+	s := validSpec()
+	s.SecretValues = map[string]map[string]any{"bud": {"microservices": map[string]any{
+		"budapp": map[string]any{"env": map[string]any{"EXTRA_TOKEN": "operator-token"}},
+	}}}
+	bundle := render(t, s)
+	for _, c := range bundle.Components {
+		if c.Component.Name != "bud" {
+			continue
+		}
+		env := c.Secrets["microservices"].(map[string]any)["budapp"].(map[string]any)["env"].(map[string]any)
+		if env["EXTRA_TOKEN"] != "operator-token" || env["JWT_SECRET_KEY"] == nil {
+			t.Fatalf("budapp env lost a variable: %v", env)
+		}
+	}
+}

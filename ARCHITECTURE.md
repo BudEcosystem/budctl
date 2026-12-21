@@ -388,6 +388,7 @@ component.Base(spec)            ← what values.budruntime.yaml used to be
   ⊕ autodetect                  ← DetectDefaults: StorageClass, IngressClass, OpenShift, apps domain
   ⊕ --values <comp>=file.yaml   ← user files, repeatable
   ⊕ --set <comp>.<key>=<val>    ← also --set-string, --set-file, --set-json
+  ⊕ --env <svc>.<NAME>=<val>    ← bud.microservices.<svc>.env.<NAME>, literal
 ```
 
 - Parse with Helm's `pkg/cli/values.Options` and `pkg/strvals`, which are
@@ -397,6 +398,11 @@ component.Base(spec)            ← what values.budruntime.yaml used to be
 - Secrets use the same mechanism, but write to the SOPS file:
   `--set-secret bud.appApiToken=…`. They are never printed by
   `--dry-run-values` unless `--show-secrets` is given.
+- `--env budapp.LOG_LEVEL=debug` is shorthand for a string at
+  `bud.microservices.budapp.env.LOG_LEVEL`, the map bud's chart renders into
+  that service's container env (`global` is the ConfigMap every service
+  loads). The value is taken literally, without strvals' comma and dot
+  parsing, and `--env-secret` puts it in the SOPS file instead.
 - The merged result is what gets committed, so the GitOps repo stays readable
   and diff-able. Users can still hand-edit it afterwards, and ArgoCD consumes
   it unchanged.

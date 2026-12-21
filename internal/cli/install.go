@@ -139,6 +139,8 @@ func (p *installParams) register(fs *pflag.FlagSet) {
 	fs.StringArrayVar(&o.FileValues, "set-file", nil, "like --set, but the value is read from a file")
 	fs.StringArrayVar(&o.JSONValues, "set-json", nil, "like --set, but the value is JSON")
 	fs.StringArrayVar(&o.SecretValues, "set-secret", nil, "like --set, but the value is committed SOPS-encrypted")
+	fs.StringArrayVar(&o.Env, "env", nil, "extra environment variable for one Bud service, as <service>.<NAME>=<value> (global for every service); repeatable")
+	fs.StringArrayVar(&o.SecretEnv, "env-secret", nil, "like --env, but the value is committed SOPS-encrypted")
 	p.isSet = fs.Changed
 }
 

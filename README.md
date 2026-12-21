@@ -132,6 +132,19 @@ over `--values <component>=<file>`. `--set-secret` values are committed
 SOPS-encrypted. Overrides are saved with the installation, so a later run keeps
 them unless new ones are given.
 
+Give a Bud service extra environment variables with `--env`, as
+`<service>.<NAME>=<value>`; the service is a key under the bud chart's
+`microservices` (`budapp`, `budcluster`, `budgateway`, ...) and `global` sets
+the variable for every service. The value is taken literally, commas and all.
+`--env-secret` takes the same form and commits the value SOPS-encrypted:
+
+```sh
+budctl install --yes \
+  --env budapp.LOG_LEVEL=debug \
+  --env global.TZ=UTC \
+  --env-secret budcluster.HF_TOKEN="$HF_TOKEN"
+```
+
 Inspect the result before or after committing:
 
 ```sh
