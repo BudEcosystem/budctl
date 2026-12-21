@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,9 @@ import (
 	"gopkg.in/yaml.v3"
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chartutil"
+	"helm.sh/helm/v3/pkg/cli"
+	"helm.sh/helm/v3/pkg/downloader"
+	"helm.sh/helm/v3/pkg/getter"
 	"sigs.k8s.io/kustomize/api/krusty"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
@@ -79,7 +83,27 @@ func fetchChart(ctx context.Context, client *helm.Client, c components.Component
 	if err := gitops.CloneAt(ctx, src.GitRepoURL, src.GitRevision, filepath.Join(dir, "repo")); err != nil {
 		return nil, err
 	}
-	return client.LoadChart(filepath.Join(dir, "repo", filepath.FromSlash(src.GitPath)))
+	path := filepath.Join(dir, "repo", filepath.FromSlash(src.GitPath))
+	if err := buildDependencies(path, dir); err != nil {
+		return nil, fmt.Errorf("%s dependencies: %w", src.GitPath, err)
+	}
+	return client.LoadChart(path)
+}
+
+// buildDependencies fills the charts/ directory of a chart checked out from
+// Git, as ArgoCD's repo-server does before it templates one: a chart whose
+// subcharts are file:// siblings in the same repository carries no archives.
+func buildDependencies(path, scratch string) error {
+	settings := cli.New()
+	manager := &downloader.Manager{
+		Out:              io.Discard,
+		ChartPath:        path,
+		SkipUpdate:       true,
+		Getters:          getter.All(settings),
+		RepositoryConfig: filepath.Join(scratch, "repositories.yaml"),
+		RepositoryCache:  filepath.Join(scratch, "cache"),
+	}
+	return manager.Update()
 }
 
 // buildManifests renders a Git path of plain manifests the way ArgoCD does: a

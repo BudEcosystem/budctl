@@ -134,10 +134,20 @@ appsets/production.yaml:
                       name: kyverno
                       namespace: kyverno
                       releaseName: kyverno
-                      repoURL: registry.bud.studio/charts
-                      targetRevision: 0.0.5
+                      repoURL: https://kyverno.github.io/kyverno
+                      targetRevision: 3.8.2
                       valueFiles:
                         - $values/values/kyverno/values.production.yaml
+                    - chart: kyverno-resources
+                      gitPath: ""
+                      manifests: false
+                      name: kyverno-resources
+                      namespace: kyverno
+                      releaseName: kyverno
+                      repoURL: registry.bud.studio/charts
+                      targetRevision: 0.1.0
+                      valueFiles:
+                        - $values/values/kyverno-resources/values.production.yaml
                     - chart: altinity-clickhouse-operator
                       gitPath: ""
                       manifests: false
@@ -234,18 +244,26 @@ appsets/production.yaml:
                       valueFiles:
                         - $values/values/keycloak/values.production.yaml
                         - $values/values/keycloak/secrets.production.yaml
-                    - chart: opensandbox
-                      gitPath: ""
+                    - gitPath: kubernetes/charts/opensandbox
+                      gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+                      gitRevision: helm/opensandbox/0.2.2
                       manifests: false
                       name: opensandbox
                       namespace: opensandbox-system
-                      releaseName: opensandbox
-                      repoURL: registry.bud.studio/charts
-                      targetRevision: 0.0.3
+                      releaseName: opensandbox-system
                       valueFiles:
-                        - example.minimal.yaml
                         - $values/values/opensandbox/values.production.yaml
                         - $values/values/opensandbox/secrets.production.yaml
+                    - chart: opensandbox-resources
+                      gitPath: ""
+                      manifests: false
+                      name: opensandbox-resources
+                      namespace: opensandbox-system
+                      releaseName: opensandbox-system
+                      repoURL: registry.bud.studio/charts
+                      targetRevision: 0.1.0
+                      valueFiles:
+                        - $values/values/opensandbox-resources/secrets.production.yaml
                     - chart: bud
                       gitPath: ""
                       manifests: false
@@ -979,7 +997,7 @@ values/keycloak/values.production.yaml:
                       enabled: true
                       serviceAccountClientId: budapp-admin
                       username: service-account-budapp-admin
-values/kyverno/values.production.yaml:
+values/kyverno-resources/values.production.yaml:
     clusterPolicies:
         inject-ca:
             background: false
@@ -1027,8 +1045,53 @@ values/kyverno/values.production.yaml:
                             - bud
                             - bud-*
                   skipBackgroundRequests: true
-    kyverno:
-        admissionController:
+values/kyverno/values.production.yaml:
+    admissionController:
+        container:
+            securityContext:
+                runAsGroup: null
+                runAsUser: null
+        initContainer:
+            securityContext:
+                runAsGroup: null
+                runAsUser: null
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+    backgroundController:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+        securityContext:
+            runAsGroup: null
+            runAsUser: null
+    cleanupController:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+        securityContext:
+            runAsGroup: null
+            runAsUser: null
+    crds:
+        migration:
             nodeAffinity:
                 preferredDuringSchedulingIgnoredDuringExecution:
                     - preference:
@@ -1038,57 +1101,39 @@ values/kyverno/values.production.yaml:
                               values:
                                 - "true"
                       weight: 75
-        backgroundController:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
-        cleanupController:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
-        crds:
-            migration:
-                nodeAffinity:
-                    preferredDuringSchedulingIgnoredDuringExecution:
-                        - preference:
-                            matchExpressions:
-                                - key: bud.studio/control-plane
-                                  operator: In
-                                  values:
-                                    - "true"
-                          weight: 75
-        reportsController:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
-        webhooksCleanup:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
+            securityContext:
+                runAsGroup: null
+                runAsUser: null
+    reportsController:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+        securityContext:
+            runAsGroup: null
+            runAsUser: null
+    test:
+        securityContext:
+            runAsGroup: null
+            runAsUser: null
+    webhooksCleanup:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+        securityContext:
+            runAsGroup: null
+            runAsUser: null
 values/mongodb/secrets.production.yaml:
     users:
         bud_novu:
@@ -1111,31 +1156,50 @@ values/mongodb/values.production.yaml:
             roles:
                 - db: bud_novu
                   name: dbOwner
-values/opensandbox/secrets.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                env:
-                    - name: OPENSANDBOX_SERVER_API_KEY
-                      value: golden-opensandbox-api
+values/opensandbox-resources/secrets.production.yaml:
     registries:
         registry.bud.studio:
             password: registry-secret
             username: robot
+values/opensandbox/secrets.production.yaml:
+    opensandbox-server:
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: golden-opensandbox-api
 values/opensandbox/values.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                podSecurityContext:
-                    sysctls:
-                        - name: net.ipv4.ip_unprivileged_port_start
-                          value: "0"
-                volumeMounts:
-                    - mountPath: /.opensandbox
-                      name: state
-                volumes:
-                    - emptyDir: {}
-                      name: state
+    opensandbox-controller:
+        enabled: true
+        logLevel: info
+        replicaCount: 1
+        snapshot:
+            registry: registry.bud.studio/opensandbox
+            registryInsecure: false
+            resumePullSecret: registry.bud.studio
+            snapshotPushSecret: registry.bud.studio
+    opensandbox-node-agent:
+        enabled: false
+    opensandbox-server:
+        enabled: true
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: change_me_4HCzDIiff98RVNcIeY8HdO
+            podSecurityContext:
+                sysctls:
+                    - name: net.ipv4.ip_unprivileged_port_start
+                      value: "0"
+            replicaCount: 1
+            resources:
+                requests:
+                    cpu: 100m
+                    memory: 512Mi
+            volumeMounts:
+                - mountPath: /.opensandbox
+                  name: state
+            volumes:
+                - emptyDir: {}
+                  name: state
 values/postgres/secrets.production.yaml:
     users:
         bud:

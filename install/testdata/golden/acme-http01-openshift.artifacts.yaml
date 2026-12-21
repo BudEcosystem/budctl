@@ -213,18 +213,26 @@ appsets/production.yaml:
                       valueFiles:
                         - $values/values/keycloak/values.production.yaml
                         - $values/values/keycloak/secrets.production.yaml
-                    - chart: opensandbox
-                      gitPath: ""
+                    - gitPath: kubernetes/charts/opensandbox
+                      gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+                      gitRevision: helm/opensandbox/0.2.2
                       manifests: false
                       name: opensandbox
                       namespace: opensandbox-system
-                      releaseName: opensandbox
-                      repoURL: registry.bud.studio/charts
-                      targetRevision: 0.0.3
+                      releaseName: opensandbox-system
                       valueFiles:
-                        - example.minimal.yaml
                         - $values/values/opensandbox/values.production.yaml
                         - $values/values/opensandbox/secrets.production.yaml
+                    - chart: opensandbox-resources
+                      gitPath: ""
+                      manifests: false
+                      name: opensandbox-resources
+                      namespace: opensandbox-system
+                      releaseName: opensandbox-system
+                      repoURL: registry.bud.studio/charts
+                      targetRevision: 0.1.0
+                      valueFiles:
+                        - $values/values/opensandbox-resources/secrets.production.yaml
                     - chart: bud
                       gitPath: ""
                       manifests: false
@@ -899,31 +907,50 @@ values/mongodb/values.production.yaml:
             roles:
                 - db: bud_novu
                   name: dbOwner
-values/opensandbox/secrets.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                env:
-                    - name: OPENSANDBOX_SERVER_API_KEY
-                      value: golden-opensandbox-api
+values/opensandbox-resources/secrets.production.yaml:
     registries:
         registry.bud.studio:
             password: registry-secret
             username: robot
+values/opensandbox/secrets.production.yaml:
+    opensandbox-server:
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: golden-opensandbox-api
 values/opensandbox/values.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                podSecurityContext:
-                    sysctls:
-                        - name: net.ipv4.ip_unprivileged_port_start
-                          value: "0"
-                volumeMounts:
-                    - mountPath: /.opensandbox
-                      name: state
-                volumes:
-                    - emptyDir: {}
-                      name: state
+    opensandbox-controller:
+        enabled: true
+        logLevel: info
+        replicaCount: 1
+        snapshot:
+            registry: registry.bud.studio/opensandbox
+            registryInsecure: false
+            resumePullSecret: registry.bud.studio
+            snapshotPushSecret: registry.bud.studio
+    opensandbox-node-agent:
+        enabled: false
+    opensandbox-server:
+        enabled: true
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: change_me_4HCzDIiff98RVNcIeY8HdO
+            podSecurityContext:
+                sysctls:
+                    - name: net.ipv4.ip_unprivileged_port_start
+                      value: "0"
+            replicaCount: 1
+            resources:
+                requests:
+                    cpu: 100m
+                    memory: 512Mi
+            volumeMounts:
+                - mountPath: /.opensandbox
+                  name: state
+            volumes:
+                - emptyDir: {}
+                  name: state
 values/postgres/secrets.production.yaml:
     users:
         bud:

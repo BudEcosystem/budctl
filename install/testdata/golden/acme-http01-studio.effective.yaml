@@ -797,20 +797,43 @@ components:
                         - db: bud_novu
                           name: dbOwner
     opensandbox:
-        chartValueFiles:
-            - example.minimal.yaml
+        chartValueFiles: []
         namespace: opensandbox-system
         source:
-            chart: opensandbox
-            repoURL: registry.bud.studio/charts
-            targetRevision: 0.0.3
+            gitPath: kubernetes/charts/opensandbox
+            gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+            gitRevision: helm/opensandbox/0.2.2
         values:
-            opensandbox:
-                opensandbox-server:
-                    server:
-                        env:
-                            - name: OPENSANDBOX_SERVER_API_KEY
-                              value: golden-opensandbox-api
+            opensandbox-controller:
+                enabled: true
+                logLevel: info
+                replicaCount: 1
+                snapshot:
+                    registry: registry.bud.studio/opensandbox
+                    registryInsecure: false
+                    resumePullSecret: registry.bud.studio
+                    snapshotPushSecret: registry.bud.studio
+            opensandbox-node-agent:
+                enabled: false
+            opensandbox-server:
+                enabled: true
+                server:
+                    env:
+                        - name: OPENSANDBOX_SERVER_API_KEY
+                          value: golden-opensandbox-api
+                    replicaCount: 1
+                    resources:
+                        requests:
+                            cpu: 100m
+                            memory: 512Mi
+    opensandbox-resources:
+        chartValueFiles: []
+        namespace: opensandbox-system
+        source:
+            chart: opensandbox-resources
+            repoURL: registry.bud.studio/charts
+            targetRevision: 0.1.0
+        values:
             registries:
                 registry.bud.studio:
                     password: registry-secret

@@ -213,13 +213,14 @@ func budSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {
 	}
 }
 
-func openSandboxSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {
-	return map[string]any{
-		"registries": registry(s),
-		"opensandbox": map[string]any{"opensandbox-server": map[string]any{"server": map[string]any{
-			"env": []any{map[string]any{"name": "OPENSANDBOX_SERVER_API_KEY", "value": g.Values["opensandbox-api"]}},
-		}}},
-	}
+func openSandboxSecrets(_ spec.Spec, g spec.GeneratedSecrets) map[string]any {
+	return map[string]any{"opensandbox-server": map[string]any{"server": map[string]any{
+		"env": []any{map[string]any{"name": "OPENSANDBOX_SERVER_API_KEY", "value": g.Values["opensandbox-api"]}},
+	}}}
+}
+
+func openSandboxResourcesSecrets(s spec.Spec, _ spec.GeneratedSecrets) map[string]any {
+	return map[string]any{"registries": registry(s)}
 }
 
 func budStudioSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {

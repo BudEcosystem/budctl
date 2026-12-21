@@ -819,8 +819,104 @@ components:
         namespace: kyverno
         source:
             chart: kyverno
+            repoURL: https://kyverno.github.io/kyverno
+            targetRevision: 3.8.2
+        values:
+            admissionController:
+                container:
+                    securityContext:
+                        runAsGroup: null
+                        runAsUser: null
+                initContainer:
+                    securityContext:
+                        runAsGroup: null
+                        runAsUser: null
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+            backgroundController:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+                securityContext:
+                    runAsGroup: null
+                    runAsUser: null
+            cleanupController:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+                securityContext:
+                    runAsGroup: null
+                    runAsUser: null
+            crds:
+                migration:
+                    nodeAffinity:
+                        preferredDuringSchedulingIgnoredDuringExecution:
+                            - preference:
+                                matchExpressions:
+                                    - key: bud.studio/control-plane
+                                      operator: In
+                                      values:
+                                        - "true"
+                              weight: 75
+                    securityContext:
+                        runAsGroup: null
+                        runAsUser: null
+            reportsController:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+                securityContext:
+                    runAsGroup: null
+                    runAsUser: null
+            test:
+                securityContext:
+                    runAsGroup: null
+                    runAsUser: null
+            webhooksCleanup:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+                securityContext:
+                    runAsGroup: null
+                    runAsUser: null
+    kyverno-resources:
+        chartValueFiles: []
+        namespace: kyverno
+        source:
+            chart: kyverno-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.0.5
+            targetRevision: 0.1.0
         values:
             clusterPolicies:
                 inject-ca:
@@ -869,68 +965,6 @@ components:
                                     - bud
                                     - bud-*
                           skipBackgroundRequests: true
-            kyverno:
-                admissionController:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
-                backgroundController:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
-                cleanupController:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
-                crds:
-                    migration:
-                        nodeAffinity:
-                            preferredDuringSchedulingIgnoredDuringExecution:
-                                - preference:
-                                    matchExpressions:
-                                        - key: bud.studio/control-plane
-                                          operator: In
-                                          values:
-                                            - "true"
-                                  weight: 75
-                reportsController:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
-                webhooksCleanup:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
     mongodb:
         chartValueFiles:
             - example.minimal.yaml
@@ -958,20 +992,43 @@ components:
                         - db: bud_novu
                           name: dbOwner
     opensandbox:
-        chartValueFiles:
-            - example.minimal.yaml
+        chartValueFiles: []
         namespace: opensandbox-system
         source:
-            chart: opensandbox
-            repoURL: registry.bud.studio/charts
-            targetRevision: 0.0.3
+            gitPath: kubernetes/charts/opensandbox
+            gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+            gitRevision: helm/opensandbox/0.2.2
         values:
-            opensandbox:
-                opensandbox-server:
-                    server:
-                        env:
-                            - name: OPENSANDBOX_SERVER_API_KEY
-                              value: golden-opensandbox-api
+            opensandbox-controller:
+                enabled: true
+                logLevel: info
+                replicaCount: 1
+                snapshot:
+                    registry: registry.bud.studio/opensandbox
+                    registryInsecure: false
+                    resumePullSecret: registry.bud.studio
+                    snapshotPushSecret: registry.bud.studio
+            opensandbox-node-agent:
+                enabled: false
+            opensandbox-server:
+                enabled: true
+                server:
+                    env:
+                        - name: OPENSANDBOX_SERVER_API_KEY
+                          value: golden-opensandbox-api
+                    replicaCount: 1
+                    resources:
+                        requests:
+                            cpu: 100m
+                            memory: 512Mi
+    opensandbox-resources:
+        chartValueFiles: []
+        namespace: opensandbox-system
+        source:
+            chart: opensandbox-resources
+            repoURL: registry.bud.studio/charts
+            targetRevision: 0.1.0
+        values:
             registries:
                 registry.bud.studio:
                     password: registry-secret

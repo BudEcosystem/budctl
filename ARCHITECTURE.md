@@ -359,14 +359,13 @@ The full table, taken from the pinned template (`templates/appset.yaml.tmpl` at 
 | opensandbox | opensandbox-system | bud charts/opensandbox | 0.0.3 | `example.minimal.yaml` | `values.openshift.yaml` (OpenShift only) | always |
 | bud-studio | bud-studio | bud charts/budagent | 0.3.6 | – | – | `--bud-studio` |
 
-> **Since 2026-12-21** cert-manager and every data store are split as in
-> bud-runtime's `infra/appsets/addons.yaml`: an upstream operator chart
-> (cert-manager + trust-manager, strimzi, psmdb, altinity, cloudnative-pg,
-> seaweedfs-operator, the keycloak operator's kustomization) plus a Bud
-> `*-resources` chart that keeps the old component's name and release.
-> `install/components/components.go` holds the current table; kyverno and
-> opensandbox stay on their pre-split charts until their `*-resources` charts
-> are published.
+> **Since 2026-12-21** cert-manager, kyverno, opensandbox and every data
+> store are split as in bud-runtime's `infra/appsets/addons.yaml`: an upstream
+> operator chart (cert-manager + trust-manager, kyverno, strimzi, psmdb,
+> altinity, cloudnative-pg, seaweedfs-operator, the keycloak operator's
+> kustomization, OpenSandbox's chart from its Git tag) plus a Bud
+> `*-resources` chart that keeps the old component's release.
+> `install/components/components.go` holds the current table.
 
 Everything this table drives:
 - the public values files, `values/<c>/values.<env>.yaml`. Base and env layers

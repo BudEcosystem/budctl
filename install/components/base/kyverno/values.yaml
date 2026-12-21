@@ -1,0 +1,43 @@
+# OpenShift assigns the UID/GID from the namespace's SCC range; a hardcoded
+# runAsUser/runAsGroup (upstream default 65534) is rejected by restricted-v2.
+# `null` drops the key on merge; runAsNonRoot, drop ALL and seccomp remain.
+#
+# crds.migration is the one exception: upstream declares a *subchart* named
+# `crds`, and Helm never deletes null keys inside a values table that shares
+# a subchart's name (same in 3.19 and 4.3). That hook therefore renders a
+# literal `runAsUser: null`, which the API server decodes as unset, so the
+# Job still gets its UID from the SCC range.
+crds:
+  migration:
+    securityContext:
+      runAsUser: null
+      runAsGroup: null
+test:
+  securityContext:
+    runAsUser: null
+    runAsGroup: null
+webhooksCleanup:
+  securityContext:
+    runAsUser: null
+    runAsGroup: null
+admissionController:
+  initContainer:
+    securityContext:
+      runAsUser: null
+      runAsGroup: null
+  container:
+    securityContext:
+      runAsUser: null
+      runAsGroup: null
+backgroundController:
+  securityContext:
+    runAsUser: null
+    runAsGroup: null
+cleanupController:
+  securityContext:
+    runAsUser: null
+    runAsGroup: null
+reportsController:
+  securityContext:
+    runAsUser: null
+    runAsGroup: null

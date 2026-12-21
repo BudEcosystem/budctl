@@ -1,0 +1,10 @@
+opensandbox-controller:
+  replicaCount: 1
+opensandbox-server:
+  server:
+    replicaCount: 1
+    # NOTE: The default is 1 CPU and 4Gi per replica.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi

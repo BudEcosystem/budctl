@@ -89,10 +89,10 @@ func TestBootstrapSyncOrder(t *testing.T) {
 	for _, c := range BySyncWave(Enabled(s)) {
 		names = append(names, c.Name)
 	}
-	want := "cert-manager trust-manager cert-manager-resources kyverno argocd dapr " +
+	want := "cert-manager trust-manager cert-manager-resources kyverno kyverno-resources argocd dapr " +
 		"strimzi-cluster-operator kafka psmdb-operator mongodb clickhouse-operator clickhouse " +
 		"cnpg-system postgres seaweedfs-operator seaweedfs valkey keycloak-operator keycloak " +
-		"opensandbox bud bud-studio"
+		"opensandbox-resources opensandbox bud bud-studio"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("sync order:\n got %s\nwant %s", got, want)
 	}
@@ -178,7 +178,7 @@ func TestOpenSandboxAndCodeInterpreterShareAPIKey(t *testing.T) {
 	if interpreter["env"].(map[string]any)["SECRETS_OPENSANDBOX_API_KEY"] != "shared-key" {
 		t.Fatal("Bud code interpreter does not receive the OpenSandbox API key")
 	}
-	server := openSandboxSecrets(s, generated)["opensandbox"].(map[string]any)["opensandbox-server"].(map[string]any)["server"].(map[string]any)
+	server := openSandboxSecrets(s, generated)["opensandbox-server"].(map[string]any)["server"].(map[string]any)
 	if server["env"].([]any)[0].(map[string]any)["value"] != "shared-key" {
 		t.Fatal("OpenSandbox server does not receive the shared API key")
 	}
