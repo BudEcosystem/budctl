@@ -150,14 +150,11 @@ egress:
     label: Kyverno registry
     when: optional
     consequence: the Kyverno addon cannot pull its five images
-  # prometheus-community, bitnami, CloudNativePG, Altinity, Percona and SeaweedFS
-  # are dependencies of wrapper charts, not install sources. Every ApplicationSet
-  # in infra/appsets installs those charts from oci://registry.bud.studio/charts,
-  # and ArgoCD pulls the packaged chart with its charts/ directory already inside
-  # — the repo-server never resolves them. A cluster that cannot reach
-  # docs.altinity.com syncs ClickHouse regardless. They matter only to whoever
-  # builds a chart from source, so they are optional; dapr, which an
-  # ApplicationSet sources directly, stays install.
+  # NOTE: [AGENT]: prometheus-community and bitnami are dependencies of the bud
+  # chart, which ArgoCD pulls packaged from oci://registry.bud.studio/charts,
+  # so they matter only to whoever builds it from source. The data store
+  # operators are installed from their upstream repositories, next to the
+  # *-resources charts from registry.bud.studio, so those are install.
   - url: https://prometheus-community.github.io/helm-charts/index.yaml
     label: prometheus-community charts
     when: optional
@@ -172,20 +169,20 @@ egress:
     consequence: the Dapr control plane cannot be installed
   - url: https://cloudnative-pg.github.io/charts/index.yaml
     label: CloudNativePG charts
-    when: optional
-    consequence: the CloudNativePG operator subchart of the postgres chart, bundled in the published OCI chart; fetched only when that chart is built from source
+    when: install
+    consequence: the CloudNativePG operator cannot be installed, so no PostgreSQL cluster starts
   - url: https://docs.altinity.com/clickhouse-operator/index.yaml
     label: Altinity ClickHouse charts
-    when: optional
-    consequence: the ClickHouse operator subchart of the clickhouse chart, bundled in the published OCI chart; fetched only when that chart is built from source
+    when: install
+    consequence: the ClickHouse operator cannot be installed, so no ClickHouse cluster starts
   - url: https://percona.github.io/percona-helm-charts/index.yaml
     label: Percona charts
-    when: optional
-    consequence: the MongoDB operator subchart of the mongodb chart, bundled in the published OCI chart; fetched only when that chart is built from source
+    when: install
+    consequence: the Percona MongoDB operator cannot be installed, so no MongoDB replica set starts
   - url: https://seaweedfs.github.io/seaweedfs-operator/index.yaml
     label: SeaweedFS charts
-    when: optional
-    consequence: the SeaweedFS operator subchart of the seaweedfs chart, bundled in the published OCI chart; fetched only when that chart is built from source
+    when: install
+    consequence: the SeaweedFS operator cannot be installed, so no S3 object store starts
   - url: https://openebs.github.io/openebs/index.yaml
     label: OpenEBS charts
     when: optional
@@ -218,6 +215,10 @@ egress:
     label: Aibrix release manifests (GitHub)
     when: runtime
     consequence: budcluster cannot install the Aibrix data plane during cluster onboarding
+  - url: https://github.com/keycloak/keycloak-k8s-resources.git/info/refs?service=git-upload-pack
+    label: Keycloak operator manifests (GitHub)
+    when: install
+    consequence: the ArgoCD repo-server cannot clone the Keycloak operator manifests, so Keycloak never starts
   - url: https://objects.githubusercontent.com
     label: GitHub release asset CDN
     when: runtime

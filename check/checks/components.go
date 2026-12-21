@@ -923,7 +923,7 @@ var appsetCatalog = map[string]appsetComponent{
 // where the chart version IS the upstream application version and a mismatch is
 // therefore a real statement rather than a units error. dapr comes from
 // infra/appsets/cluster-addons.yaml (targetRevision 1.19.1); cert-manager from
-// infra/charts/cert-manager/Chart.yaml (dependency 1.21.0).
+// infra/appsets/addons.yaml (the upstream chart, targetRevision 1.21.3).
 //
 // CONTRACT GAP: these belong in profiles/defaults.yaml beside appsetComponents,
 // so they cannot drift from the ApplicationSets the way a copy in Go source
@@ -931,7 +931,7 @@ var appsetCatalog = map[string]appsetComponent{
 // expected version cannot report a version conflict at all.
 var appsetPins = map[string]string{
 	"dapr":         "1.19.1",
-	"cert-manager": "1.21.0",
+	"cert-manager": "1.21.3",
 }
 
 type componentPresence struct {
