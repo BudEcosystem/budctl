@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -493,6 +494,28 @@ func countLeaves(m map[string]any) int {
 	return n
 }
 
+// clientKubeVersion is the Kubernetes release budctl's client-go matches
+// (v0.37.x is Kubernetes 1.37), for rendering without a cluster. Helm's own
+// default is set only by its release build, so a library build reads as
+// Kubernetes 1.20, which current charts refuse.
+func clientKubeVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, dep := range info.Deps {
+		if dep.Path != "k8s.io/client-go" {
+			continue
+		}
+		var minor, patch int
+		if _, err := fmt.Sscanf(dep.Version, "v0.%d.%d", &minor, &patch); err != nil {
+			return ""
+		}
+		return fmt.Sprintf("v1.%d.%d", minor, patch)
+	}
+	return ""
+}
+
 func shortRevision(rev string) string {
 	if len(rev) > 12 {
 		return rev[:12]
@@ -525,7 +548,7 @@ func renderCharts(ctx context.Context, out io.Writer, plan *install.Plan, client
 		}
 		bundle.Components = only
 	}
-	kubeVersion := ""
+	kubeVersion := clientKubeVersion()
 	if client != nil {
 		if v, err := client.ServerVersion(); err == nil {
 			kubeVersion = v.GitVersion
