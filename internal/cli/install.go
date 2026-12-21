@@ -292,7 +292,7 @@ func printInstallPlan(out io.Writer, plan *install.Plan, p *installParams) {
 		if s.Values[c.Component.Name] != nil || s.SecretValues[c.Component.Name] != nil {
 			overridden = "  (overridden)"
 		}
-		fmt.Fprintf(out, "    %-13s %-20s %s%s\n", c.Component.Name, c.Component.Namespace, version, overridden)
+		fmt.Fprintf(out, "    %-24s %-20s %s%s\n", c.Component.Name, c.Component.Namespace, version, overridden)
 	}
 	fmt.Fprintln(out, "  Resume state:", plan.StatePath)
 	if plan.Resumed {

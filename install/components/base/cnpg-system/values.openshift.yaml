@@ -1,0 +1,3 @@
+containerSecurityContext:
+  runAsGroup: null
+  runAsUser: null

@@ -1,4 +1,8 @@
 enabled: true
+# NOTE: [AGENT]: pinned here instead of the chart default so renovate tracks it
+image:
+  repository: valkey/valkey
+  tag: "9.0.9-alpine3.25"
 architecture: "replication"
 replicaCount: 3
 affinity:

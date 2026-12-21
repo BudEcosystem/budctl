@@ -46,6 +46,9 @@ func TestTableIsConsistent(t *testing.T) {
 		if _, err := c.Base(validSpec()); err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 		}
+		if c.Source.Manifests && (!git || c.BaseFiles != nil || c.Values != nil || c.Secrets != nil || c.ChartValueFiles != nil) {
+			t.Errorf("%s is plain manifests from Git, which take no values", c.Name)
+		}
 	}
 }
 
@@ -86,7 +89,10 @@ func TestBootstrapSyncOrder(t *testing.T) {
 	for _, c := range BySyncWave(Enabled(s)) {
 		names = append(names, c.Name)
 	}
-	want := "cert-manager kyverno argocd dapr kafka mongodb clickhouse postgres seaweedfs valkey keycloak opensandbox bud bud-studio"
+	want := "cert-manager trust-manager cert-manager-resources kyverno argocd dapr " +
+		"strimzi-cluster-operator kafka psmdb-operator mongodb clickhouse-operator clickhouse " +
+		"cnpg-system postgres seaweedfs-operator seaweedfs valkey keycloak-operator keycloak " +
+		"opensandbox bud bud-studio"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("sync order:\n got %s\nwant %s", got, want)
 	}
@@ -107,8 +113,12 @@ func TestEnabledFollowsTLSAndStudio(t *testing.T) {
 	}
 	s.TLS = spec.TLSInternalCA
 	s.BudStudio = true
-	if got := names(s); !strings.Contains(got, "cert-manager") || !strings.Contains(got, "kyverno") || !strings.Contains(got, "bud-studio") {
+	if got := names(s); !strings.Contains(got, "cert-manager-resources") || !strings.Contains(got, "trust-manager") || !strings.Contains(got, "kyverno") || !strings.Contains(got, "bud-studio") {
 		t.Fatalf("internal CA with Studio enabled only %s", got)
+	}
+	s.TLS = spec.TLSACMEHTTP01
+	if got := names(s); !strings.Contains(got, "cert-manager-resources") || strings.Contains(got, "trust-manager") {
+		t.Fatalf("ACME enabled %s", got)
 	}
 }
 
@@ -207,15 +217,24 @@ func TestKeycloakOverridesAllEnvironmentURLs(t *testing.T) {
 func TestCertificateModesMatchInstallationContract(t *testing.T) {
 	dns := validSpec()
 	dns.TLS = spec.TLSACMEDNS01
-	acme := certManagerValues(dns)["issuers"].(map[string]any)["letsencrypt-dns01"].(map[string]any)["acme"].(map[string]any)
+	acme := certManagerResourcesValues(dns)["issuers"].(map[string]any)["letsencrypt-dns01"].(map[string]any)["acme"].(map[string]any)
 	if acme["profile"] != "tlsserver" {
 		t.Fatalf("DNS issuer profile = %#v", acme["profile"])
 	}
+	if shim := certManagerValues(dns)["ingressShim"].(map[string]any); shim["defaultIssuerName"] != "letsencrypt-dns01" {
+		t.Fatalf("DNS ingress shim = %#v", shim)
+	}
 	internal := validSpec()
 	internal.TLS = spec.TLSInternalCA
-	issuer := certManagerValues(internal)["issuers"].(map[string]any)["bud-internal-ca"].(map[string]any)
+	issuer := certManagerResourcesValues(internal)["issuers"].(map[string]any)["bud-internal-ca"].(map[string]any)
 	if issuer["ca"].(map[string]any)["secretName"] != "bud-internal-ca" {
 		t.Fatalf("internal issuer does not reference encrypted CA Secret: %#v", issuer)
+	}
+	if shim := certManagerValues(internal)["ingressShim"].(map[string]any); shim["defaultIssuerName"] != "bud-internal-ca" {
+		t.Fatalf("internal CA ingress shim = %#v", shim)
+	}
+	if certManagerValues(validSpec()) != nil {
+		t.Fatal("self-signed TLS takes its ingress shim from the base layer")
 	}
 	if certManagerSecrets(validSpec(), spec.GeneratedSecrets{}) != nil {
 		t.Fatal("self-signed TLS should need no cert-manager secret")
@@ -234,10 +253,6 @@ func TestNonOpenShiftGetsNumericUsers(t *testing.T) {
 	if prom["runAsUser"] != nobodyUID || prom["fsGroup"] != nobodyUID {
 		t.Errorf("bud prometheus securityContext = %v", prom)
 	}
-	webhook := seaweedValues(s)["seaweedfs-operator"].(map[string]any)["webhook"].(map[string]any)
-	if webhook["certManager"].(map[string]any)["enabled"] != true {
-		t.Errorf("seaweedfs webhook = %v", webhook)
-	}
 	s.IsOpenShift = true
 	if _, ok := argocdValues(s)["argo-cd"].(map[string]any)["redis"]; ok {
 		t.Error("OpenShift got a fixed redis user")
@@ -247,12 +262,24 @@ func TestNonOpenShiftGetsNumericUsers(t *testing.T) {
 	}
 }
 
-func TestOpenShiftAddsSeaweedFSWebhookOverride(t *testing.T) {
+// The SeaweedFS operator's base layer has cert-manager issue its webhook
+// certificate, which only works where cert-manager is installed.
+func TestSeaweedFSWebhookCertificateFollowsCertManager(t *testing.T) {
+	c, _ := Lookup("seaweedfs-operator")
 	s := validSpec()
-	s.IsOpenShift = true
-	webhook := seaweedValues(s)["seaweedfs-operator"].(map[string]any)["webhook"].(map[string]any)
-	if value, present := webhook["podSecurityContext"]; !present || value != nil {
-		t.Fatalf("OpenShift webhook podSecurityContext override = %#v", webhook)
+	base, err := c.Base(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := func(values map[string]any) any {
+		return values["webhook"].(map[string]any)["certManager"].(map[string]any)["enabled"]
+	}
+	if enabled(Merge(base, c.Values(s))) != true {
+		t.Error("the webhook certificate is not issued by cert-manager")
+	}
+	s.TLS = spec.TLSExternal
+	if enabled(Merge(base, c.Values(s))) != false {
+		t.Error("external TLS installs no cert-manager, but the webhook still asks it for a certificate")
 	}
 }
 

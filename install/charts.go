@@ -15,6 +15,8 @@ import (
 	"gopkg.in/yaml.v3"
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chartutil"
+	"sigs.k8s.io/kustomize/api/krusty"
+	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
 
 // RenderedChart is one component's chart templated with its final values.
@@ -41,13 +43,18 @@ func RenderCharts(ctx context.Context, s spec.Spec, b Bundle, kubeVersion string
 		c := rc.Component
 		step("rendering " + c.Name)
 		r := RenderedChart{Component: c}
+		if c.Source.Manifests {
+			r.Manifest, r.Objects, r.Err = buildManifests(ctx, c.Source)
+			out = append(out, r)
+			continue
+		}
 		ch, err := fetchChart(ctx, client, c, cred)
 		if err == nil {
 			var values map[string]any
 			values, err = chartValues(ch, c, rc)
 			if err == nil {
 				var res *helm.RenderResult
-				res, err = client.Render(ch, values, c.Name, c.Namespace, kubeVersion)
+				res, err = client.Render(ch, values, c.Release(), c.Namespace, kubeVersion)
 				if err == nil {
 					r.Manifest, r.Objects = res.Manifest, len(res.Objects)
 				}
@@ -73,6 +80,29 @@ func fetchChart(ctx context.Context, client *helm.Client, c components.Component
 		return nil, err
 	}
 	return client.LoadChart(filepath.Join(dir, "repo", filepath.FromSlash(src.GitPath)))
+}
+
+// buildManifests renders a Git path of plain manifests the way ArgoCD does: a
+// kustomization is built, anything else is read as it is.
+func buildManifests(ctx context.Context, src components.Source) (string, int, error) {
+	dir, err := os.MkdirTemp("", "budctl-manifests-")
+	if err != nil {
+		return "", 0, err
+	}
+	defer os.RemoveAll(dir)
+	if err := gitops.CloneAt(ctx, src.GitRepoURL, src.GitRevision, filepath.Join(dir, "repo")); err != nil {
+		return "", 0, err
+	}
+	resources, err := krusty.MakeKustomizer(krusty.MakeDefaultOptions()).
+		Run(filesys.MakeFsOnDisk(), filepath.Join(dir, "repo", filepath.FromSlash(src.GitPath)))
+	if err != nil {
+		return "", 0, err
+	}
+	body, err := resources.AsYaml()
+	if err != nil {
+		return "", 0, err
+	}
+	return string(body), resources.Size(), nil
 }
 
 // chartValues merges the files the ApplicationSet lists, in order: those
@@ -111,7 +141,7 @@ func chartValues(ch *chart.Chart, c components.Component, rc RenderedComponent) 
 // Summary is one line per component, for printing after a render.
 func (r RenderedChart) Summary() string {
 	if r.Err != nil {
-		return fmt.Sprintf("%-13s FAILED  %s", r.Component.Name, strings.Join(strings.Fields(r.Err.Error()), " "))
+		return fmt.Sprintf("%-24s FAILED  %s", r.Component.Name, strings.Join(strings.Fields(r.Err.Error()), " "))
 	}
-	return fmt.Sprintf("%-13s ok      %d objects", r.Component.Name, r.Objects)
+	return fmt.Sprintf("%-24s ok      %d objects", r.Component.Name, r.Objects)
 }

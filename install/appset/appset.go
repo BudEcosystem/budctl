@@ -17,13 +17,16 @@ import (
 
 // Element is one generator element: the variables the ApplicationSet template
 // turns into a component's Application. A Helm chart sets RepoURL, Chart and
-// TargetRevision; a chart in a Git repository sets the Git fields. GitPath is
-// always present because the template branches on it under
-// missingkey=error.
+// TargetRevision; a chart in a Git repository sets the Git fields, and
+// Manifests when the path holds plain manifests or a kustomization instead of
+// a chart. GitPath, Manifests and ReleaseName are always present because the
+// template reads them under missingkey=error.
 type Element struct {
 	Name           string   `yaml:"name"`
 	Namespace      string   `yaml:"namespace"`
+	ReleaseName    string   `yaml:"releaseName"`
 	GitPath        string   `yaml:"gitPath"`
+	Manifests      bool     `yaml:"manifests"`
 	GitRepoURL     string   `yaml:"gitRepoURL,omitempty"`
 	GitRevision    string   `yaml:"gitRevision,omitempty"`
 	RepoURL        string   `yaml:"repoURL,omitempty"`
@@ -127,16 +130,18 @@ const templatePatch = `spec:
     - repoURL: {{ .gitRepoURL | quote }}
       targetRevision: {{ .gitRevision | quote }}
       path: {{ .gitPath | quote }}
+      {{- if not .manifests }}
       helm:
-        releaseName: "{{.name}}"
+        releaseName: {{ .releaseName | quote }}
         valueFiles:
           {{- .valueFiles | toYaml | nindent 12 }}
+      {{- end }}
     {{- else }}
     - repoURL: {{ .repoURL | quote }}
       chart: {{ .chart | quote }}
       targetRevision: {{ .targetRevision | quote }}
       helm:
-        releaseName: "{{.name}}"
+        releaseName: {{ .releaseName | quote }}
         valueFiles:
           {{- .valueFiles | toYaml | nindent 12 }}
     {{- end }}

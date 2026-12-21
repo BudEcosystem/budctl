@@ -115,10 +115,15 @@ func Render(s spec.Spec, generated spec.GeneratedSecrets) (Bundle, error) {
 			valueFiles = append(valueFiles, "$values/"+path)
 		}
 
+		if c.Source.Manifests && len(valueFiles) > 0 {
+			return Bundle{}, fmt.Errorf("%s is installed from plain manifests, which take no values", c.Name)
+		}
 		elements = append(elements, appset.Element{
 			Name:           c.Name,
 			Namespace:      c.Namespace,
+			ReleaseName:    c.Release(),
 			GitPath:        c.Source.GitPath,
+			Manifests:      c.Source.Manifests,
 			GitRepoURL:     c.Source.GitRepoURL,
 			GitRevision:    c.Source.GitRevision,
 			RepoURL:        c.Source.RepoURL,

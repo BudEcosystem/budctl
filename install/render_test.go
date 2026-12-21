@@ -105,7 +105,7 @@ func TestInternalCAKeyIsEncrypted(t *testing.T) {
 	s.TLS = spec.TLSInternalCA
 	s.IssuerCACertPEM = string(readTestdata(t, "ca.crt"))
 	s.IssuerCAKeyPEM = string(readTestdata(t, "ca.key"))
-	secret := artifact(t, render(t, s), "values/cert-manager/secrets.production.yaml")
+	secret := artifact(t, render(t, s), "values/cert-manager-resources/secrets.production.yaml")
 	if !bytes.Contains(secret, []byte("sops:")) || bytes.Contains(secret, []byte("PRIVATE KEY")) {
 		t.Fatal("internal CA key was not stored exclusively in SOPS ciphertext")
 	}

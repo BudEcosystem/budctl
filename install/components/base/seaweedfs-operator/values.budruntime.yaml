@@ -1,0 +1,22 @@
+podSecurityContext:
+  fsGroup: null
+  runAsUser: null
+webhook:
+  certManager:
+    enabled: true
+  podSecurityContext: null
+image:
+  pullPolicy: IfNotPresent
+grafanaDashboard:
+  enabled: false
+
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 75
+        preference:
+          matchExpressions:
+            - key: bud.studio/control-plane
+              operator: In
+              values:
+                - "true"

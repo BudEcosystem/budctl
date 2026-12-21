@@ -1,16 +1,21 @@
-trust-manager:
-  affinity:
-    nodeAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 75
-          preference:
-            matchExpressions:
-              - key: bud.studio/control-plane
-                operator: In
-                values:
-                  - "true"
+crds:
+  enabled: true
+ingressShim:
+  defaultIssuerName: letsencrypt-http01
+  defaultIssuerKind: ClusterIssuer
+  defaultIssuerGroup: cert-manager.io
 
-cert-manager:
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 75
+        preference:
+          matchExpressions:
+            - key: bud.studio/control-plane
+              operator: In
+              values:
+                - "true"
+webhook:
   affinity:
     nodeAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
@@ -21,36 +26,25 @@ cert-manager:
                 operator: In
                 values:
                   - "true"
-  webhook:
-    affinity:
-      nodeAffinity:
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 75
-            preference:
-              matchExpressions:
-                - key: bud.studio/control-plane
-                  operator: In
-                  values:
-                    - "true"
-  cainjector:
-    affinity:
-      nodeAffinity:
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 75
-            preference:
-              matchExpressions:
-                - key: bud.studio/control-plane
-                  operator: In
-                  values:
-                    - "true"
-  startupapicheck:
-    affinity:
-      nodeAffinity:
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 75
-            preference:
-              matchExpressions:
-                - key: bud.studio/control-plane
-                  operator: In
-                  values:
-                    - "true"
+cainjector:
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 75
+          preference:
+            matchExpressions:
+              - key: bud.studio/control-plane
+                operator: In
+                values:
+                  - "true"
+startupapicheck:
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 75
+          preference:
+            matchExpressions:
+              - key: bud.studio/control-plane
+                operator: In
+                values:
+                  - "true"
