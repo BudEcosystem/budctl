@@ -32,16 +32,18 @@ applicationSet:
                 - repoURL: {{ .gitRepoURL | quote }}
                   targetRevision: {{ .gitRevision | quote }}
                   path: {{ .gitPath | quote }}
+                  {{- if not .manifests }}
                   helm:
-                    releaseName: "{{.name}}"
+                    releaseName: {{ .releaseName | quote }}
                     valueFiles:
                       {{- .valueFiles | toYaml | nindent 12 }}
+                  {{- end }}
                 {{- else }}
                 - repoURL: {{ .repoURL | quote }}
                   chart: {{ .chart | quote }}
                   targetRevision: {{ .targetRevision | quote }}
                   helm:
-                    releaseName: "{{.name}}"
+                    releaseName: {{ .releaseName | quote }}
                     valueFiles:
                       {{- .valueFiles | toYaml | nindent 12 }}
                 {{- end }}
@@ -147,7 +149,7 @@ components:
         source:
             chart: bud
             repoURL: registry.bud.studio/charts
-            targetRevision: 1.4.0-next
+            targetRevision: 1.5.1
         values:
             appApiToken: golden-app-api
             daprExtra:
@@ -332,10 +334,20 @@ components:
         namespace: cert-manager
         source:
             chart: cert-manager
-            repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.4
+            repoURL: quay.io/jetstack/charts
+            targetRevision: 1.21.3
         values:
-            cert-manager:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+            cainjector:
                 affinity:
                     nodeAffinity:
                         preferredDuringSchedulingIgnoredDuringExecution:
@@ -346,41 +358,42 @@ components:
                                       values:
                                         - "true"
                               weight: 75
-                cainjector:
-                    affinity:
-                        nodeAffinity:
-                            preferredDuringSchedulingIgnoredDuringExecution:
-                                - preference:
-                                    matchExpressions:
-                                        - key: bud.studio/control-plane
-                                          operator: In
-                                          values:
-                                            - "true"
-                                  weight: 75
-                ingressShim:
-                    defaultIssuerName: letsencrypt-dns01
-                startupapicheck:
-                    affinity:
-                        nodeAffinity:
-                            preferredDuringSchedulingIgnoredDuringExecution:
-                                - preference:
-                                    matchExpressions:
-                                        - key: bud.studio/control-plane
-                                          operator: In
-                                          values:
-                                            - "true"
-                                  weight: 75
-                webhook:
-                    affinity:
-                        nodeAffinity:
-                            preferredDuringSchedulingIgnoredDuringExecution:
-                                - preference:
-                                    matchExpressions:
-                                        - key: bud.studio/control-plane
-                                          operator: In
-                                          values:
-                                            - "true"
-                                  weight: 75
+            crds:
+                enabled: true
+            ingressShim:
+                defaultIssuerGroup: cert-manager.io
+                defaultIssuerKind: ClusterIssuer
+                defaultIssuerName: letsencrypt-dns01
+            startupapicheck:
+                affinity:
+                    nodeAffinity:
+                        preferredDuringSchedulingIgnoredDuringExecution:
+                            - preference:
+                                matchExpressions:
+                                    - key: bud.studio/control-plane
+                                      operator: In
+                                      values:
+                                        - "true"
+                              weight: 75
+            webhook:
+                affinity:
+                    nodeAffinity:
+                        preferredDuringSchedulingIgnoredDuringExecution:
+                            - preference:
+                                matchExpressions:
+                                    - key: bud.studio/control-plane
+                                      operator: In
+                                      values:
+                                        - "true"
+                              weight: 75
+    cert-manager-resources:
+        chartValueFiles: []
+        namespace: cert-manager
+        source:
+            chart: cert-manager-resources
+            repoURL: registry.bud.studio/charts
+            targetRevision: 0.2.0
+        values:
             issuers:
                 letsencrypt-dns01:
                     acme:
@@ -394,28 +407,27 @@ components:
                                     apiTokenSecretRef:
                                         key: api-token
                                         name: cloudflare-api-token
+                letsencrypt-http01:
+                    acme:
+                        privateKeySecretRef:
+                            name: letsencrypt-http01-account-key
+                        profile: tlsserver
+                        server: https://acme-v02.api.letsencrypt.org/directory
+                        solvers:
+                            - http01:
+                                ingress:
+                                    ingressClassName: traefik
             secrets:
                 cloudflare-api-token:
                     api-token: cloudflare-token
-            trust-manager:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
     clickhouse:
         chartValueFiles:
             - example.minimal.yaml
         namespace: clickhouse
         source:
-            chart: clickhouse
+            chart: clickhouse-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.2
+            targetRevision: 0.2.1
         values:
             affinity:
                 nodeAffinity:
@@ -427,17 +439,6 @@ components:
                                   values:
                                     - "true"
                           weight: 75
-            altinity-clickhouse-operator:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
             keeper:
                 affinity:
                     nodeAffinity:
@@ -462,6 +463,45 @@ components:
                         - SELECT(cluster, replica_num) ON system.clusters
                         - SELECT(macro, substitution) ON system.macros
                     password: golden-clickhouse
+    clickhouse-operator:
+        chartValueFiles: []
+        namespace: clickhouse
+        source:
+            chart: altinity-clickhouse-operator
+            repoURL: https://docs.altinity.com/clickhouse-operator
+            targetRevision: 0.28.0
+        values:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+    cnpg-system:
+        chartValueFiles: []
+        namespace: postgres
+        source:
+            chart: cloudnative-pg
+            repoURL: https://cloudnative-pg.github.io/charts
+            targetRevision: 0.30.0
+        values:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+            containerSecurityContext:
+                runAsGroup: null
+                runAsUser: null
     dapr:
         chartValueFiles: []
         namespace: dapr-system
@@ -491,9 +531,9 @@ components:
             - example.minimal.yaml
         namespace: kafka
         source:
-            chart: kafka
+            chart: strimzi-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.1
+            targetRevision: 0.2.2
         values:
             affinity:
                 nodeAffinity:
@@ -505,17 +545,6 @@ components:
                                   values:
                                     - "true"
                           weight: 75
-            strimzi-kafka-operator:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
             users:
                 bud:
                     password: golden-kafka
@@ -526,7 +555,7 @@ components:
         source:
             chart: keycloak
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.2.1
+            targetRevision: 0.5.0
         values:
             affinity:
                 nodeAffinity:
@@ -568,20 +597,6 @@ components:
                                   name: aud-budadmin-web
                                   protocol: openid-connect
                                   protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas
-                                  name: aud-bud-atlas
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas-ingest
-                                  name: aud-bud-atlas-ingest
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
                             publicClient: false
                             redirectUris:
                                 - https://app.bud.example.com/auth/redirect/callback
@@ -595,14 +610,6 @@ components:
                             enabled: true
                             implicitFlowEnabled: false
                             protocol: openid-connect
-                            protocolMappers:
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas
-                                  name: aud-bud-atlas
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
                             publicClient: false
                             secret: golden-keycloak-budapp-admin
                             serviceAccountsEnabled: true
@@ -620,20 +627,6 @@ components:
                                     id.token.claim: "false"
                                     included.client.audience: budcustomer-web
                                   name: aud-budcustomer-web
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas
-                                  name: aud-bud-atlas
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas-ingest
-                                  name: aud-bud-atlas-ingest
                                   protocol: openid-connect
                                   protocolMapper: oidc-audience-mapper
                             publicClient: false
@@ -658,20 +651,6 @@ components:
                                     id.token.claim: "false"
                                     included.client.audience: budplayground-web
                                   name: aud-budplayground-web
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas
-                                  name: aud-bud-atlas
-                                  protocol: openid-connect
-                                  protocolMapper: oidc-audience-mapper
-                                - config:
-                                    access.token.claim: "true"
-                                    id.token.claim: "false"
-                                    included.custom.audience: bud-atlas-ingest
-                                  name: aud-bud-atlas-ingest
                                   protocol: openid-connect
                                   protocolMapper: oidc-audience-mapper
                             publicClient: false
@@ -717,23 +696,11 @@ components:
                         resetPasswordAllowed: true
                         roles:
                             realm:
-                                - name: settings.read
-                                - name: settings.tune
-                                - name: settings.admin
-                                - name: settings.scale
-                                - composite: true
-                                  composites:
-                                    realm:
-                                        - settings.tune
-                                        - settings.admin
-                                        - settings.scale
-                                  name: super_admin
-                                - composite: true
-                                  composites:
-                                    realm:
-                                        - settings.tune
-                                        - settings.admin
-                                  name: admin
+                                - name: super_admin
+                                - name: platform_admin
+                                - name: platform_support
+                                - name: platform_billing
+                                - name: admin
                                 - name: user
                         sslRequired: external
                         ssoSessionIdleTimeout: 604800
@@ -763,14 +730,22 @@ components:
                 registry.bud.studio:
                     password: registry-secret
                     username: robot
+    keycloak-operator:
+        chartValueFiles: []
+        namespace: keycloak
+        source:
+            gitPath: kubernetes
+            gitRepoURL: https://github.com/keycloak/keycloak-k8s-resources.git
+            gitRevision: 26.8.2
+        values: {}
     mongodb:
         chartValueFiles:
             - example.minimal.yaml
         namespace: mongodb
         source:
-            chart: mongodb
+            chart: psmdb-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.1
+            targetRevision: 0.2.2
         values:
             affinity:
                 nodeAffinity:
@@ -782,17 +757,6 @@ components:
                                   values:
                                     - "true"
                           weight: 75
-            psmdb-operator:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
             users:
                 bud_novu:
                     db: bud_novu
@@ -801,30 +765,53 @@ components:
                         - db: bud_novu
                           name: dbOwner
     opensandbox:
-        chartValueFiles:
-            - example.minimal.yaml
+        chartValueFiles: []
         namespace: opensandbox-system
         source:
-            chart: opensandbox
-            repoURL: registry.bud.studio/charts
-            targetRevision: 0.0.3
+            gitPath: kubernetes/charts/opensandbox
+            gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+            gitRevision: helm/opensandbox/0.2.2
         values:
-            opensandbox:
-                opensandbox-server:
-                    server:
-                        env:
-                            - name: OPENSANDBOX_SERVER_API_KEY
-                              value: golden-opensandbox-api
-                        podSecurityContext:
-                            sysctls:
-                                - name: net.ipv4.ip_unprivileged_port_start
-                                  value: "0"
-                        volumeMounts:
-                            - mountPath: /.opensandbox
-                              name: state
-                        volumes:
-                            - emptyDir: {}
-                              name: state
+            opensandbox-controller:
+                enabled: true
+                logLevel: info
+                replicaCount: 1
+                snapshot:
+                    registry: registry.bud.studio/opensandbox
+                    registryInsecure: false
+                    resumePullSecret: registry.bud.studio
+                    snapshotPushSecret: registry.bud.studio
+            opensandbox-node-agent:
+                enabled: false
+            opensandbox-server:
+                enabled: true
+                server:
+                    env:
+                        - name: OPENSANDBOX_SERVER_API_KEY
+                          value: golden-opensandbox-api
+                    podSecurityContext:
+                        sysctls:
+                            - name: net.ipv4.ip_unprivileged_port_start
+                              value: "0"
+                    replicaCount: 1
+                    resources:
+                        requests:
+                            cpu: 100m
+                            memory: 512Mi
+                    volumeMounts:
+                        - mountPath: /.opensandbox
+                          name: state
+                    volumes:
+                        - emptyDir: {}
+                          name: state
+    opensandbox-resources:
+        chartValueFiles: []
+        namespace: opensandbox-system
+        source:
+            chart: opensandbox-resources
+            repoURL: registry.bud.studio/charts
+            targetRevision: 0.1.0
+        values:
             registries:
                 registry.bud.studio:
                     password: registry-secret
@@ -834,9 +821,9 @@ components:
             - example.minimal.yaml
         namespace: postgres
         source:
-            chart: postgres
+            chart: cnpg-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.1
+            targetRevision: 0.2.1
         values:
             affinity:
                 nodeAffinity:
@@ -848,17 +835,6 @@ components:
                                   values:
                                     - "true"
                           weight: 75
-            cloudnative-pg:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
             poolers:
                 pooler-rw:
                     template:
@@ -934,14 +910,33 @@ components:
                     databases:
                         - seaweedfs
                     password: golden-postgres-seaweedfs
+    psmdb-operator:
+        chartValueFiles: []
+        namespace: mongodb
+        source:
+            chart: psmdb-operator
+            repoURL: https://percona.github.io/percona-helm-charts
+            targetRevision: 1.23.2
+        values:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+            disableTelemetry: true
     seaweedfs:
         chartValueFiles:
             - example.minimal.yaml
         namespace: seaweedfs
         source:
-            chart: seaweedfs
+            chart: seaweedfs-resources
             repoURL: registry.bud.studio/charts
-            targetRevision: 0.1.2
+            targetRevision: 0.2.2
         values:
             affinity:
                 nodeAffinity:
@@ -1045,19 +1040,53 @@ components:
                             - bud-skills/*
             postgres:
                 password: golden-postgres-seaweedfs
-            seaweedfs-operator:
-                affinity:
-                    nodeAffinity:
-                        preferredDuringSchedulingIgnoredDuringExecution:
-                            - preference:
-                                matchExpressions:
-                                    - key: bud.studio/control-plane
-                                      operator: In
-                                      values:
-                                        - "true"
-                              weight: 75
-                webhook:
-                    podSecurityContext: null
+    seaweedfs-operator:
+        chartValueFiles: []
+        namespace: seaweedfs
+        source:
+            chart: seaweedfs-operator
+            repoURL: https://seaweedfs.github.io/seaweedfs-operator
+            targetRevision: 0.2.2
+        values:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
+            grafanaDashboard:
+                enabled: false
+            image:
+                pullPolicy: IfNotPresent
+            podSecurityContext:
+                fsGroup: null
+                runAsUser: null
+            webhook:
+                certManager:
+                    enabled: true
+                podSecurityContext: null
+    strimzi-cluster-operator:
+        chartValueFiles: []
+        namespace: kafka
+        source:
+            chart: strimzi-kafka-operator
+            repoURL: quay.io/strimzi-helm
+            targetRevision: 1.4.0
+        values:
+            affinity:
+                nodeAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                        - preference:
+                            matchExpressions:
+                                - key: bud.studio/control-plane
+                                  operator: In
+                                  values:
+                                    - "true"
+                          weight: 75
     valkey:
         chartValueFiles: []
         namespace: valkey
@@ -1092,6 +1121,9 @@ components:
                 extraConfig:
                     - notify-keyspace-events KEA
             enabled: true
+            image:
+                repository: valkey/valkey
+                tag: 9.0.9-alpine3.25
             metrics:
                 enabled: false
             persistence:

@@ -34,8 +34,10 @@ appsets/production.yaml:
                 elements:
                     - chart: argocd
                       gitPath: ""
+                      manifests: false
                       name: argocd
                       namespace: argocd
+                      releaseName: argocd
                       repoURL: registry.bud.studio/charts
                       targetRevision: 0.1.1
                       valueFiles:
@@ -43,100 +45,186 @@ appsets/production.yaml:
                         - $values/values/argocd/secrets.production.yaml
                     - chart: dapr
                       gitPath: ""
+                      manifests: false
                       name: dapr
                       namespace: dapr-system
+                      releaseName: dapr
                       repoURL: https://dapr.github.io/helm-charts
                       targetRevision: 1.19.1
                       valueFiles:
                         - $values/values/dapr/values.production.yaml
-                    - chart: kafka
+                    - chart: strimzi-kafka-operator
                       gitPath: ""
+                      manifests: false
+                      name: strimzi-cluster-operator
+                      namespace: kafka
+                      releaseName: strimzi-cluster-operator
+                      repoURL: quay.io/strimzi-helm
+                      targetRevision: 1.4.0
+                      valueFiles:
+                        - $values/values/strimzi-cluster-operator/values.production.yaml
+                    - chart: strimzi-resources
+                      gitPath: ""
+                      manifests: false
                       name: kafka
                       namespace: kafka
+                      releaseName: kafka
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.1.1
+                      targetRevision: 0.2.2
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/kafka/values.production.yaml
                         - $values/values/kafka/secrets.production.yaml
-                    - chart: mongodb
+                    - chart: psmdb-operator
                       gitPath: ""
+                      manifests: false
+                      name: psmdb-operator
+                      namespace: mongodb
+                      releaseName: psmdb-operator
+                      repoURL: https://percona.github.io/percona-helm-charts
+                      targetRevision: 1.23.2
+                      valueFiles:
+                        - $values/values/psmdb-operator/values.production.yaml
+                    - chart: psmdb-resources
+                      gitPath: ""
+                      manifests: false
                       name: mongodb
                       namespace: mongodb
+                      releaseName: mongodb
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.1.1
+                      targetRevision: 0.2.2
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/mongodb/values.production.yaml
                         - $values/values/mongodb/secrets.production.yaml
-                    - chart: clickhouse
+                    - chart: altinity-clickhouse-operator
                       gitPath: ""
+                      manifests: false
+                      name: clickhouse-operator
+                      namespace: clickhouse
+                      releaseName: clickhouse-operator
+                      repoURL: https://docs.altinity.com/clickhouse-operator
+                      targetRevision: 0.28.0
+                      valueFiles:
+                        - $values/values/clickhouse-operator/values.production.yaml
+                    - chart: clickhouse-resources
+                      gitPath: ""
+                      manifests: false
                       name: clickhouse
                       namespace: clickhouse
+                      releaseName: clickhouse
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.1.2
+                      targetRevision: 0.2.1
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/clickhouse/values.production.yaml
                         - $values/values/clickhouse/secrets.production.yaml
-                    - chart: postgres
+                    - chart: cloudnative-pg
                       gitPath: ""
+                      manifests: false
+                      name: cnpg-system
+                      namespace: postgres
+                      releaseName: postgres
+                      repoURL: https://cloudnative-pg.github.io/charts
+                      targetRevision: 0.30.0
+                      valueFiles:
+                        - $values/values/cnpg-system/values.production.yaml
+                    - chart: cnpg-resources
+                      gitPath: ""
+                      manifests: false
                       name: postgres
                       namespace: postgres
+                      releaseName: postgres
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.1.1
+                      targetRevision: 0.2.1
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/postgres/values.production.yaml
                         - $values/values/postgres/secrets.production.yaml
-                    - chart: seaweedfs
+                    - chart: seaweedfs-operator
                       gitPath: ""
+                      manifests: false
+                      name: seaweedfs-operator
+                      namespace: seaweedfs
+                      releaseName: seaweedfs-operator
+                      repoURL: https://seaweedfs.github.io/seaweedfs-operator
+                      targetRevision: 0.2.2
+                      valueFiles:
+                        - $values/values/seaweedfs-operator/values.production.yaml
+                    - chart: seaweedfs-resources
+                      gitPath: ""
+                      manifests: false
                       name: seaweedfs
                       namespace: seaweedfs
+                      releaseName: seaweedfs
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.1.2
+                      targetRevision: 0.2.2
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/seaweedfs/values.production.yaml
                         - $values/values/seaweedfs/secrets.production.yaml
                     - chart: valkey
                       gitPath: ""
+                      manifests: false
                       name: valkey
                       namespace: valkey
+                      releaseName: valkey
                       repoURL: registry-1.docker.io/cloudpirates
                       targetRevision: 0.26.1
                       valueFiles:
                         - $values/values/valkey/values.production.yaml
                         - $values/values/valkey/secrets.production.yaml
+                    - gitPath: kubernetes
+                      gitRepoURL: https://github.com/keycloak/keycloak-k8s-resources.git
+                      gitRevision: 26.8.2
+                      manifests: true
+                      name: keycloak-operator
+                      namespace: keycloak
+                      releaseName: keycloak-operator
+                      valueFiles: []
                     - chart: keycloak
                       gitPath: ""
+                      manifests: false
                       name: keycloak
                       namespace: keycloak
+                      releaseName: keycloak
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 0.2.1
+                      targetRevision: 0.5.0
                       valueFiles:
                         - $values/values/keycloak/values.production.yaml
                         - $values/values/keycloak/secrets.production.yaml
+                    - gitPath: kubernetes/charts/opensandbox
+                      gitRepoURL: https://github.com/opensandbox-group/OpenSandbox.git
+                      gitRevision: helm/opensandbox/0.2.2
+                      manifests: false
+                      name: opensandbox
+                      namespace: opensandbox-system
+                      releaseName: opensandbox-system
+                      valueFiles:
+                        - $values/values/opensandbox/values.production.yaml
+                        - $values/values/opensandbox/secrets.production.yaml
+                    - chart: opensandbox-resources
+                      gitPath: ""
+                      manifests: false
+                      name: opensandbox-resources
+                      namespace: opensandbox-system
+                      releaseName: opensandbox-system
+                      repoURL: registry.bud.studio/charts
+                      targetRevision: 0.1.0
+                      valueFiles:
+                        - $values/values/opensandbox-resources/secrets.production.yaml
                     - chart: bud
                       gitPath: ""
+                      manifests: false
                       name: bud
                       namespace: bud
+                      releaseName: bud
                       repoURL: registry.bud.studio/charts
-                      targetRevision: 1.4.0-next
+                      targetRevision: 1.5.1
                       valueFiles:
                         - example.minimal.yaml
                         - $values/values/bud/values.production.yaml
                         - $values/values/bud/secrets.production.yaml
-                    - chart: opensandbox
-                      gitPath: ""
-                      name: opensandbox
-                      namespace: opensandbox-system
-                      repoURL: registry.bud.studio/charts
-                      targetRevision: 0.0.3
-                      valueFiles:
-                        - example.minimal.yaml
-                        - $values/values/opensandbox/values.production.yaml
-                        - $values/values/opensandbox/secrets.production.yaml
         goTemplate: true
         goTemplateOptions:
             - missingkey=error
@@ -164,16 +252,18 @@ appsets/production.yaml:
                 - repoURL: {{ .gitRepoURL | quote }}
                   targetRevision: {{ .gitRevision | quote }}
                   path: {{ .gitPath | quote }}
+                  {{- if not .manifests }}
                   helm:
-                    releaseName: "{{.name}}"
+                    releaseName: {{ .releaseName | quote }}
                     valueFiles:
                       {{- .valueFiles | toYaml | nindent 12 }}
+                  {{- end }}
                 {{- else }}
                 - repoURL: {{ .repoURL | quote }}
                   chart: {{ .chart | quote }}
                   targetRevision: {{ .targetRevision | quote }}
                   helm:
-                    releaseName: "{{.name}}"
+                    releaseName: {{ .releaseName | quote }}
                     valueFiles:
                       {{- .valueFiles | toYaml | nindent 12 }}
                 {{- end }}
@@ -416,6 +506,17 @@ values/bud/values.production.yaml:
         budmodelRegistry:
             className: standard
             size: 300Gi
+values/clickhouse-operator/values.production.yaml:
+    affinity:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
 values/clickhouse/secrets.production.yaml:
     users:
         bud:
@@ -431,17 +532,6 @@ values/clickhouse/values.production.yaml:
                           values:
                             - "true"
                   weight: 75
-    altinity-clickhouse-operator:
-        affinity:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
     keeper:
         affinity:
             nodeAffinity:
@@ -466,6 +556,20 @@ values/clickhouse/values.production.yaml:
                 - SELECT(cluster, replica_num) ON system.clusters
                 - SELECT(macro, substitution) ON system.macros
             password: bud
+values/cnpg-system/values.production.yaml:
+    affinity:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+    containerSecurityContext:
+        runAsGroup: null
+        runAsUser: null
 values/dapr/values.production.yaml:
     dapr_placement:
         fsGroup: null
@@ -498,17 +602,6 @@ values/kafka/values.production.yaml:
                           values:
                             - "true"
                   weight: 75
-    strimzi-kafka-operator:
-        affinity:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
     users:
         bud:
             password: bud
@@ -594,20 +687,6 @@ values/keycloak/values.production.yaml:
                           name: aud-budadmin-web
                           protocol: openid-connect
                           protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas
-                          name: aud-bud-atlas
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas-ingest
-                          name: aud-bud-atlas-ingest
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
                     publicClient: false
                     redirectUris:
                         - https://app.bud.example.com/auth/redirect/callback
@@ -621,14 +700,6 @@ values/keycloak/values.production.yaml:
                     enabled: true
                     implicitFlowEnabled: false
                     protocol: openid-connect
-                    protocolMappers:
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas
-                          name: aud-bud-atlas
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
                     publicClient: false
                     secret: budapp-admin
                     serviceAccountsEnabled: true
@@ -646,20 +717,6 @@ values/keycloak/values.production.yaml:
                             id.token.claim: "false"
                             included.client.audience: budcustomer-web
                           name: aud-budcustomer-web
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas
-                          name: aud-bud-atlas
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas-ingest
-                          name: aud-bud-atlas-ingest
                           protocol: openid-connect
                           protocolMapper: oidc-audience-mapper
                     publicClient: false
@@ -684,20 +741,6 @@ values/keycloak/values.production.yaml:
                             id.token.claim: "false"
                             included.client.audience: budplayground-web
                           name: aud-budplayground-web
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas
-                          name: aud-bud-atlas
-                          protocol: openid-connect
-                          protocolMapper: oidc-audience-mapper
-                        - config:
-                            access.token.claim: "true"
-                            id.token.claim: "false"
-                            included.custom.audience: bud-atlas-ingest
-                          name: aud-bud-atlas-ingest
                           protocol: openid-connect
                           protocolMapper: oidc-audience-mapper
                     publicClient: false
@@ -743,23 +786,11 @@ values/keycloak/values.production.yaml:
                 resetPasswordAllowed: true
                 roles:
                     realm:
-                        - name: settings.read
-                        - name: settings.tune
-                        - name: settings.admin
-                        - name: settings.scale
-                        - composite: true
-                          composites:
-                            realm:
-                                - settings.tune
-                                - settings.admin
-                                - settings.scale
-                          name: super_admin
-                        - composite: true
-                          composites:
-                            realm:
-                                - settings.tune
-                                - settings.admin
-                          name: admin
+                        - name: super_admin
+                        - name: platform_admin
+                        - name: platform_support
+                        - name: platform_billing
+                        - name: admin
                         - name: user
                 sslRequired: external
                 ssoSessionIdleTimeout: 604800
@@ -787,17 +818,6 @@ values/mongodb/values.production.yaml:
                           values:
                             - "true"
                   weight: 75
-    psmdb-operator:
-        affinity:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
     users:
         bud_novu:
             db: bud_novu
@@ -805,31 +825,50 @@ values/mongodb/values.production.yaml:
             roles:
                 - db: bud_novu
                   name: dbOwner
-values/opensandbox/secrets.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                env:
-                    - name: OPENSANDBOX_SERVER_API_KEY
-                      value: golden-opensandbox-api
+values/opensandbox-resources/secrets.production.yaml:
     registries:
         registry.bud.studio:
             password: registry-secret
             username: robot
+values/opensandbox/secrets.production.yaml:
+    opensandbox-server:
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: golden-opensandbox-api
 values/opensandbox/values.production.yaml:
-    opensandbox:
-        opensandbox-server:
-            server:
-                podSecurityContext:
-                    sysctls:
-                        - name: net.ipv4.ip_unprivileged_port_start
-                          value: "0"
-                volumeMounts:
-                    - mountPath: /.opensandbox
-                      name: state
-                volumes:
-                    - emptyDir: {}
-                      name: state
+    opensandbox-controller:
+        enabled: true
+        logLevel: info
+        replicaCount: 1
+        snapshot:
+            registry: registry.bud.studio/opensandbox
+            registryInsecure: false
+            resumePullSecret: registry.bud.studio
+            snapshotPushSecret: registry.bud.studio
+    opensandbox-node-agent:
+        enabled: false
+    opensandbox-server:
+        enabled: true
+        server:
+            env:
+                - name: OPENSANDBOX_SERVER_API_KEY
+                  value: change_me_4HCzDIiff98RVNcIeY8HdO
+            podSecurityContext:
+                sysctls:
+                    - name: net.ipv4.ip_unprivileged_port_start
+                      value: "0"
+            replicaCount: 1
+            resources:
+                requests:
+                    cpu: 100m
+                    memory: 512Mi
+            volumeMounts:
+                - mountPath: /.opensandbox
+                  name: state
+            volumes:
+                - emptyDir: {}
+                  name: state
 values/postgres/secrets.production.yaml:
     users:
         bud:
@@ -849,17 +888,6 @@ values/postgres/values.production.yaml:
                           values:
                             - "true"
                   weight: 75
-    cloudnative-pg:
-        affinity:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
     poolers:
         pooler-rw:
             template:
@@ -935,6 +963,40 @@ values/postgres/values.production.yaml:
             databases:
                 - seaweedfs
             password: seaweedfs
+values/psmdb-operator/values.production.yaml:
+    affinity:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+    disableTelemetry: true
+values/seaweedfs-operator/values.production.yaml:
+    affinity:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
+    grafanaDashboard:
+        enabled: false
+    image:
+        pullPolicy: IfNotPresent
+    podSecurityContext:
+        fsGroup: null
+        runAsUser: null
+    webhook:
+        certManager:
+            enabled: false
+        podSecurityContext: null
 values/seaweedfs/secrets.production.yaml:
     identity:
         bud:
@@ -1043,19 +1105,17 @@ values/seaweedfs/values.production.yaml:
                     - bud-agent-assets/*
                     - bud-skills
                     - bud-skills/*
-    seaweedfs-operator:
-        affinity:
-            nodeAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                    - preference:
-                        matchExpressions:
-                            - key: bud.studio/control-plane
-                              operator: In
-                              values:
-                                - "true"
-                      weight: 75
-        webhook:
-            podSecurityContext: null
+values/strimzi-cluster-operator/values.production.yaml:
+    affinity:
+        nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+                - preference:
+                    matchExpressions:
+                        - key: bud.studio/control-plane
+                          operator: In
+                          values:
+                            - "true"
+                  weight: 75
 values/valkey/secrets.production.yaml:
     auth:
         password: golden-valkey
@@ -1086,6 +1146,9 @@ values/valkey/values.production.yaml:
         extraConfig:
             - notify-keyspace-events KEA
     enabled: true
+    image:
+        repository: valkey/valkey
+        tag: 9.0.9-alpine3.25
     metrics:
         enabled: false
     persistence:

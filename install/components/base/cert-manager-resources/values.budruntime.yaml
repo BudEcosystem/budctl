@@ -1,0 +1,11 @@
+issuers:
+  letsencrypt-http01:
+    acme:
+      profile: tlsserver
+      server: https://acme-v02.api.letsencrypt.org/directory
+      privateKeySecretRef:
+        name: letsencrypt-http01-account-key
+      solvers:
+        - http01:
+            ingress:
+              ingressClassName: traefik

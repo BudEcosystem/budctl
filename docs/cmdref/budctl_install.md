@@ -57,6 +57,8 @@ budctl install [flags]
       --domain string                root domain the stack will publish under (required)
       --dry-run string[="plan"]      show what would happen and change nothing: plan (the summary and every file), manifests (the ApplicationSet and root Application) or render (every chart templated with its final values, like helm template)
       --dry-run-values               print the merged values each component's chart receives, and change nothing
+      --env stringArray              extra environment variable for one Bud service, as <service>.<NAME>=<value> (global for every service); repeatable
+      --env-secret stringArray       like --env, but the value is committed SOPS-encrypted
       --environment string           DNS-safe environment name (default: derived from the kube context, else production)
       --fresh                        ignore the previous installer state and start with defaults
       --gpu                          GPU deployments are expected

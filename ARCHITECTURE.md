@@ -359,6 +359,14 @@ The full table, taken from the pinned template (`templates/appset.yaml.tmpl` at 
 | opensandbox | opensandbox-system | bud charts/opensandbox | 0.0.3 | `example.minimal.yaml` | `values.openshift.yaml` (OpenShift only) | always |
 | bud-studio | bud-studio | bud charts/budagent | 0.3.6 | – | – | `--bud-studio` |
 
+> **Since 2026-12-21** cert-manager, kyverno, opensandbox and every data
+> store are split as in bud-runtime's `infra/appsets/addons.yaml`: an upstream
+> operator chart (cert-manager + trust-manager, kyverno, strimzi, psmdb,
+> altinity, cloudnative-pg, seaweedfs-operator, the keycloak operator's
+> kustomization, OpenSandbox's chart from its Git tag) plus a Bud
+> `*-resources` chart that keeps the old component's release.
+> `install/components/components.go` holds the current table.
+
 Everything this table drives:
 - the public values files, `values/<c>/values.<env>.yaml`. Base and env layers
   are **merged in Go** into one file per component.
@@ -380,6 +388,7 @@ component.Base(spec)            ← what values.budruntime.yaml used to be
   ⊕ autodetect                  ← DetectDefaults: StorageClass, IngressClass, OpenShift, apps domain
   ⊕ --values <comp>=file.yaml   ← user files, repeatable
   ⊕ --set <comp>.<key>=<val>    ← also --set-string, --set-file, --set-json
+  ⊕ --env <svc>.<NAME>=<val>    ← bud.microservices.<svc>.env.<NAME>, literal
 ```
 
 - Parse with Helm's `pkg/cli/values.Options` and `pkg/strvals`, which are
@@ -389,6 +398,11 @@ component.Base(spec)            ← what values.budruntime.yaml used to be
 - Secrets use the same mechanism, but write to the SOPS file:
   `--set-secret bud.appApiToken=…`. They are never printed by
   `--dry-run-values` unless `--show-secrets` is given.
+- `--env budapp.LOG_LEVEL=debug` is shorthand for a string at
+  `bud.microservices.budapp.env.LOG_LEVEL`, the map bud's chart renders into
+  that service's container env (`global` is the ConfigMap every service
+  loads). The value is taken literally, without strvals' comma and dot
+  parsing, and `--env-secret` puts it in the SOPS file instead.
 - The merged result is what gets committed, so the GitOps repo stays readable
   and diff-able. Users can still hand-edit it afterwards, and ArgoCD consumes
   it unchanged.

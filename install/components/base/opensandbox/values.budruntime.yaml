@@ -1,0 +1,19 @@
+opensandbox-node-agent:
+  enabled: false
+
+opensandbox-server:
+  enabled: true
+  server:
+    env:
+      - name: OPENSANDBOX_SERVER_API_KEY
+        value: change_me_4HCzDIiff98RVNcIeY8HdO
+
+opensandbox-controller:
+  enabled: true
+  logLevel: info
+  replicaCount: 2
+  snapshot:
+    registryInsecure: false
+    registry: registry.bud.studio/opensandbox
+    snapshotPushSecret: registry.bud.studio
+    resumePullSecret: registry.bud.studio

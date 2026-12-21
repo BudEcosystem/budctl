@@ -105,7 +105,7 @@ func TestInternalCAKeyIsEncrypted(t *testing.T) {
 	s.TLS = spec.TLSInternalCA
 	s.IssuerCACertPEM = string(readTestdata(t, "ca.crt"))
 	s.IssuerCAKeyPEM = string(readTestdata(t, "ca.key"))
-	secret := artifact(t, render(t, s), "values/cert-manager/secrets.production.yaml")
+	secret := artifact(t, render(t, s), "values/cert-manager-resources/secrets.production.yaml")
 	if !bytes.Contains(secret, []byte("sops:")) || bytes.Contains(secret, []byte("PRIVATE KEY")) {
 		t.Fatal("internal CA key was not stored exclusively in SOPS ciphertext")
 	}
@@ -297,6 +297,25 @@ func TestSkipComponentLeavesItOutEverywhere(t *testing.T) {
 		s.SkipComponents = bad
 		if _, err := Render(s, generated); err == nil {
 			t.Errorf("--skip-component %v was accepted", bad)
+		}
+	}
+}
+
+// NOTE: [AGENT]: --env lands in the same env map the derived credentials use,
+// so the operator's variables must merge with them, not replace them.
+func TestEnvOverridesMergeWithDerivedServiceEnv(t *testing.T) {
+	s := validSpec()
+	s.SecretValues = map[string]map[string]any{"bud": {"microservices": map[string]any{
+		"budapp": map[string]any{"env": map[string]any{"EXTRA_TOKEN": "operator-token"}},
+	}}}
+	bundle := render(t, s)
+	for _, c := range bundle.Components {
+		if c.Component.Name != "bud" {
+			continue
+		}
+		env := c.Secrets["microservices"].(map[string]any)["budapp"].(map[string]any)["env"].(map[string]any)
+		if env["EXTRA_TOKEN"] != "operator-token" || env["JWT_SECRET_KEY"] == nil {
+			t.Fatalf("budapp env lost a variable: %v", env)
 		}
 	}
 }

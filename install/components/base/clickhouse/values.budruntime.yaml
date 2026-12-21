@@ -17,18 +17,6 @@ users:
       - SELECT(cluster, replica_num) ON system.clusters
       - SELECT(macro, substitution) ON system.macros
 
-altinity-clickhouse-operator:
-  affinity:
-    nodeAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 75
-          preference:
-            matchExpressions:
-              - key: bud.studio/control-plane
-                operator: In
-                values:
-                  - "true"
-
 affinity:
   nodeAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:

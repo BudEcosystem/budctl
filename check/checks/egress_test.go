@@ -39,7 +39,7 @@ const (
 	egressTestDaprCharts  = "https://dapr.github.io/helm-charts/index.yaml"
 	egressTestHFAPI       = "https://huggingface.co/api/models/gpt2"
 	egressTestKyverno     = "https://reg.kyverno.io/v2/"
-	egressTestAltinity    = "https://docs.altinity.com/clickhouse-operator/index.yaml"
+	egressTestPrometheus  = "https://prometheus-community.github.io/helm-charts/index.yaml"
 	egressTestACME        = "https://acme-v02.api.letsencrypt.org/directory"
 	egressTestSSH         = "github.com:22"
 )
@@ -439,14 +439,14 @@ func TestEgressOptionalPassesWhenAddonEndpointsAnswer(t *testing.T) {
 // egress.acme
 // ---------------------------------------------------------------------------
 
-// The shape of a real cluster Bud synced onto: Let's Encrypt reset the
-// connection and the upstream ClickHouse chart repo was blocked. Neither is
-// fetched by the sync, so the install set passes; the directory is egress.acme's
-// to report and the Altinity repo only egress.optional's.
+// Let's Encrypt reset the connection and the prometheus-community repo, whose
+// charts ship inside the published bud chart, was blocked. Neither is fetched
+// by the sync, so the install set passes; the directory is egress.acme's to
+// report and the bundled repo only egress.optional's.
 func TestEgressInstallPassesWhenOnlyACMEAndBundledChartReposAreBlocked(t *testing.T) {
 	v := egressTestVantage(t, egressVantageCluster, map[string]string{
-		egressTestACME:     "000",
-		egressTestAltinity: "000",
+		egressTestACME:       "000",
+		egressTestPrometheus: "000",
 	})
 	assertStatus(t, egressRun(t, egressCluster(), "egress.install", egressSeedCluster(v)), "PASS")
 

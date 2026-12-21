@@ -213,13 +213,14 @@ func budSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {
 	}
 }
 
-func openSandboxSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {
-	return map[string]any{
-		"registries": registry(s),
-		"opensandbox": map[string]any{"opensandbox-server": map[string]any{"server": map[string]any{
-			"env": []any{map[string]any{"name": "OPENSANDBOX_SERVER_API_KEY", "value": g.Values["opensandbox-api"]}},
-		}}},
-	}
+func openSandboxSecrets(_ spec.Spec, g spec.GeneratedSecrets) map[string]any {
+	return map[string]any{"opensandbox-server": map[string]any{"server": map[string]any{
+		"env": []any{map[string]any{"name": "OPENSANDBOX_SERVER_API_KEY", "value": g.Values["opensandbox-api"]}},
+	}}}
+}
+
+func openSandboxResourcesSecrets(s spec.Spec, _ spec.GeneratedSecrets) map[string]any {
+	return map[string]any{"registries": registry(s)}
 }
 
 func budStudioSecrets(s spec.Spec, g spec.GeneratedSecrets) map[string]any {
@@ -347,11 +348,29 @@ func keycloakValues(s spec.Spec) map[string]any {
 	}
 }
 
+// certManagerValues points cert-manager's ingress shim at the issuer the TLS
+// mode uses. Self-signed takes it from its base layer.
 func certManagerValues(s spec.Spec) map[string]any {
+	issuer := ""
+	switch s.TLS {
+	case spec.TLSACMEDNS01:
+		issuer = "letsencrypt-dns01"
+	case spec.TLSACMEHTTP01:
+		issuer = "letsencrypt-http01"
+	case spec.TLSInternalCA:
+		issuer = "bud-internal-ca"
+	default:
+		return nil
+	}
+	return map[string]any{"ingressShim": map[string]any{"defaultIssuerName": issuer}}
+}
+
+// certManagerResourcesValues declares the issuer, and the CA bundle Kyverno
+// injects, for the TLS mode.
+func certManagerResourcesValues(s spec.Spec) map[string]any {
 	switch s.TLS {
 	case spec.TLSACMEDNS01:
 		return map[string]any{
-			"cert-manager": map[string]any{"ingressShim": map[string]any{"defaultIssuerName": "letsencrypt-dns01"}},
 			"issuers": map[string]any{"letsencrypt-dns01": map[string]any{"acme": map[string]any{
 				"profile":             "tlsserver",
 				"server":              "https://acme-v02.api.letsencrypt.org/directory",
@@ -363,7 +382,6 @@ func certManagerValues(s spec.Spec) map[string]any {
 		}
 	case spec.TLSACMEHTTP01:
 		return map[string]any{
-			"cert-manager": map[string]any{"ingressShim": map[string]any{"defaultIssuerName": "letsencrypt-http01"}},
 			"issuers": map[string]any{"letsencrypt-http01": map[string]any{"acme": map[string]any{
 				"profile":             "tlsserver",
 				"server":              "https://acme-v02.api.letsencrypt.org/directory",
@@ -387,9 +405,7 @@ func certManagerValues(s spec.Spec) map[string]any {
 			sources = append(sources, map[string]any{"inLine": s.TrustedCAPEM})
 		}
 		return map[string]any{
-			"trust-manager": map[string]any{"enabled": true},
-			"cert-manager":  map[string]any{"ingressShim": map[string]any{"defaultIssuerName": "bud-internal-ca"}},
-			"issuers":       map[string]any{"bud-internal-ca": map[string]any{"ca": map[string]any{"secretName": "bud-internal-ca"}}},
+			"issuers": map[string]any{"bud-internal-ca": map[string]any{"ca": map[string]any{"secretName": "bud-internal-ca"}}},
 			"bundles": map[string]any{"ca-pemstore": map[string]any{
 				"sources": sources,
 				"target": map[string]any{
@@ -411,21 +427,19 @@ func selfSignedCASources() []any {
 }
 
 func seaweedValues(s spec.Spec) map[string]any {
-	values := map[string]any{
+	return map[string]any{
 		"ingress": map[string]any{"enabled": true, "https": true, "className": s.IngressClass, "isTraefik": s.IsTraefik, "host": "s3." + s.Domain},
 		"buckets": map[string]any{"bud-models-registry": map[string]any{"quota": map[string]any{"size": fmt.Sprintf("%dGi", s.ModelStorageGi)}}},
 	}
-	switch {
-	case s.IsOpenShift:
-		values["seaweedfs-operator"] = map[string]any{"webhook": map[string]any{"podSecurityContext": nil}}
-	case s.TLS != spec.TLSExternal:
-		// The operator's own webhook certificate otherwise comes from PostSync
-		// patch Jobs whose curl image has a non-numeric user, so they never
-		// start. cert-manager is installed whenever TLS is not external, and
-		// issues it instead.
-		values["seaweedfs-operator"] = map[string]any{"webhook": map[string]any{"certManager": map[string]any{"enabled": true}}}
+}
+
+// seaweedOperatorValues turns off the cert-manager issued webhook certificate
+// its base layer asks for when the installation runs no cert-manager.
+func seaweedOperatorValues(s spec.Spec) map[string]any {
+	if usesCertManager(s) {
+		return nil
 	}
-	return values
+	return map[string]any{"webhook": map[string]any{"certManager": map[string]any{"enabled": false}}}
 }
 
 func budStudioValues(s spec.Spec) map[string]any {

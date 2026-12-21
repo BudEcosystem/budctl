@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -138,6 +139,8 @@ func (p *installParams) register(fs *pflag.FlagSet) {
 	fs.StringArrayVar(&o.FileValues, "set-file", nil, "like --set, but the value is read from a file")
 	fs.StringArrayVar(&o.JSONValues, "set-json", nil, "like --set, but the value is JSON")
 	fs.StringArrayVar(&o.SecretValues, "set-secret", nil, "like --set, but the value is committed SOPS-encrypted")
+	fs.StringArrayVar(&o.Env, "env", nil, "extra environment variable for one Bud service, as <service>.<NAME>=<value> (global for every service); repeatable")
+	fs.StringArrayVar(&o.SecretEnv, "env-secret", nil, "like --env, but the value is committed SOPS-encrypted")
 	p.isSet = fs.Changed
 }
 
@@ -292,7 +295,7 @@ func printInstallPlan(out io.Writer, plan *install.Plan, p *installParams) {
 		if s.Values[c.Component.Name] != nil || s.SecretValues[c.Component.Name] != nil {
 			overridden = "  (overridden)"
 		}
-		fmt.Fprintf(out, "    %-13s %-20s %s%s\n", c.Component.Name, c.Component.Namespace, version, overridden)
+		fmt.Fprintf(out, "    %-24s %-20s %s%s\n", c.Component.Name, c.Component.Namespace, version, overridden)
 	}
 	fmt.Fprintln(out, "  Resume state:", plan.StatePath)
 	if plan.Resumed {
@@ -493,6 +496,28 @@ func countLeaves(m map[string]any) int {
 	return n
 }
 
+// clientKubeVersion is the Kubernetes release budctl's client-go matches
+// (v0.37.x is Kubernetes 1.37), for rendering without a cluster. Helm's own
+// default is set only by its release build, so a library build reads as
+// Kubernetes 1.20, which current charts refuse.
+func clientKubeVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, dep := range info.Deps {
+		if dep.Path != "k8s.io/client-go" {
+			continue
+		}
+		var minor, patch int
+		if _, err := fmt.Sscanf(dep.Version, "v0.%d.%d", &minor, &patch); err != nil {
+			return ""
+		}
+		return fmt.Sprintf("v1.%d.%d", minor, patch)
+	}
+	return ""
+}
+
 func shortRevision(rev string) string {
 	if len(rev) > 12 {
 		return rev[:12]
@@ -525,7 +550,7 @@ func renderCharts(ctx context.Context, out io.Writer, plan *install.Plan, client
 		}
 		bundle.Components = only
 	}
-	kubeVersion := ""
+	kubeVersion := clientKubeVersion()
 	if client != nil {
 		if v, err := client.ServerVersion(); err == nil {
 			kubeVersion = v.GitVersion

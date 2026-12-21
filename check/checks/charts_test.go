@@ -155,7 +155,7 @@ func chartsGPULabelled(o k8s.Object) {
 
 const (
 	chartsRegistryRoot = "https://registry.bud.studio/v2/"
-	chartsBudManifest  = "/v2/charts/bud/manifests/1.4.0"
+	chartsBudManifest  = "/v2/charts/bud/manifests/1.5.1"
 	chartsAibrixAsset  = "releases/download/"
 	chartsAibrixCDN    = "objects.githubusercontent.com"
 )
@@ -185,16 +185,16 @@ func TestChartsOCIBlocksWhenThePinnedUmbrellaChartIsAbsent(t *testing.T) {
 	r := chartsRun(t, vanilla(), "charts.oci",
 		chartsAllOK(chartsCode(chartsBudManifest, http.StatusNotFound)), nil)
 	assertStatus(t, r, "BLOCK")
-	chartsMentions(t, r, "bud:1.4.0", "the platform itself")
+	chartsMentions(t, r, "bud:1.5.1", "the platform itself")
 }
 
 // An addon nobody selected must not block an install — but it must not vanish
 // either, because selecting it later is when it bites.
 func TestChartsOCIRisksWhenOnlyAnUnselectedAddonIsAbsent(t *testing.T) {
 	r := chartsRun(t, vanilla(), "charts.oci",
-		chartsAllOK(chartsCode("/charts/kyverno/manifests/", http.StatusNotFound)), nil)
+		chartsAllOK(chartsCode("/charts/kyverno-resources/manifests/", http.StatusNotFound)), nil)
 	assertStatus(t, r, "RISK")
-	chartsMentions(t, r, "kyverno:0.0.5", "CA-injection addon")
+	chartsMentions(t, r, "kyverno-resources:0.1.0", "CA-injection addon")
 }
 
 // Scope is answer-driven: the same missing chart is a blocker or a risk
@@ -210,25 +210,25 @@ func TestChartsOCIScopesChartsToTheIntakeAnswers(t *testing.T) {
 	}{
 		{
 			name:    "in-cluster data stores selected: the CNPG chart is on the critical path",
-			missing: "/charts/postgres/manifests/",
+			missing: "/charts/cnpg-resources/manifests/",
 			answers: func(a *intake.Answers) { a.InClusterData = true },
 			want:    "BLOCK",
 		},
 		{
 			name:    "external data stores: no postgres chart is installed, so its absence is not a blocker",
-			missing: "/charts/postgres/manifests/",
+			missing: "/charts/cnpg-resources/manifests/",
 			answers: func(a *intake.Answers) { a.InClusterData = false },
 			want:    "RISK",
 		},
 		{
 			name:    "ACME issuance: cert-manager issues every published hostname's certificate",
-			missing: "/charts/cert-manager/manifests/",
+			missing: "/charts/cert-manager-resources/manifests/",
 			answers: func(a *intake.Answers) { a.TLS = "acme-http01" },
 			want:    "BLOCK",
 		},
 		{
 			name:    "operator-provided certificate: cert-manager is an addon, not a step",
-			missing: "/charts/cert-manager/manifests/",
+			missing: "/charts/cert-manager-resources/manifests/",
 			answers: func(a *intake.Answers) { a.TLS = "provided" },
 			want:    "RISK",
 		},
@@ -281,14 +281,14 @@ func TestChartsOCIBlocksWhenManifestRequestsCannotBeReached(t *testing.T) {
 			chartsBlock("/manifests/"),
 		), nil)
 	assertStatus(t, r, "BLOCK")
-	chartsMentions(t, r, "could not be reached", "bud:1.4.0")
+	chartsMentions(t, r, "could not be reached", "bud:1.5.1")
 }
 
 // The pass case, which is what makes every failure above meaningful.
 func TestChartsOCIPassesWhenEveryPinnedChartResolves(t *testing.T) {
 	r := chartsRun(t, vanilla(), "charts.oci", chartsAllOK(), nil)
 	assertStatus(t, r, "PASS")
-	chartsMentions(t, r, "bud:1.4.0", "keycloak:0.2.1")
+	chartsMentions(t, r, "bud:1.5.1", "keycloak:0.5.0")
 	if r.DoesNotProve == "" {
 		t.Fatal("charts.oci passed without bounding the claim to manifests rather than archives")
 	}
@@ -357,27 +357,26 @@ func TestChartsClassicRisksWhenOnlyAnOptionalRepoIsUnreachable(t *testing.T) {
 	chartsMentions(t, r, "SigNoz charts")
 }
 
-// The data-store operator charts are subcharts of the postgres, clickhouse and
-// mongodb charts, and ArgoCD installs those from registry.bud.studio as packaged
-// OCI charts with the subchart inside. A tcs-vmware cluster with
-// docs.altinity.com blocked synced ClickHouse anyway. So a dead upstream repo
-// is a risk for whoever builds the chart from source, never a blocker — and the
-// note still says why when the operator chose external data stores.
-func TestChartsClassicNeverBlocksOnAReposBundledIntoThePublishedCharts(t *testing.T) {
+// The data-store operators are installed from their upstream chart
+// repositories, next to the *-resources charts from registry.bud.studio, so a
+// dead upstream repo stops the data stores from starting. It blocks only when
+// the operator chose in-cluster data stores, and the note says why otherwise.
+func TestChartsClassicScopesTheDataStoreOperatorReposToTheIntakeAnswers(t *testing.T) {
 	cases := []struct {
 		name          string
 		inClusterData bool
+		want          string
 		note          string
 	}{
-		{"in-cluster data stores: the operator subchart ships inside the OCI chart", true, "bundled in the published OCI chart"},
-		{"external data stores: the operator is never installed", false, "external data stores selected"},
+		{"in-cluster data stores: the operators are installed from these repos", true, "BLOCK", "no PostgreSQL cluster starts"},
+		{"external data stores: the operator is never installed", false, "RISK", "external data stores selected"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := vanilla().withAnswers(func(a *intake.Answers) { a.InClusterData = tc.inClusterData })
 			r := chartsRun(t, f, "charts.classic",
 				chartsAllOK(chartsBlock("cloudnative-pg.github.io"), chartsBlock("docs.altinity.com")), nil)
-			assertStatus(t, r, "RISK")
+			assertStatus(t, r, tc.want)
 			chartsMentions(t, r, "CloudNativePG charts", "Altinity ClickHouse charts", tc.note)
 		})
 	}

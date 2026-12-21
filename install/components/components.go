@@ -20,13 +20,15 @@ import (
 )
 
 // base holds the shared layers every environment starts from, ported verbatim
-// from the reference template (example-bud-foundry-config @ 54ab802).
+// from bud-runtime's infra/values, as the reference template
+// (example-bud-foundry-config) carries them.
 //
 //go:embed base
 var base embed.FS
 
-// Source is where ArgoCD fetches a component from: a Helm chart, or a chart
-// path inside a Git repository.
+// Source is where ArgoCD fetches a component from: a Helm chart, or a path
+// inside a Git repository holding a chart or, with Manifests, plain manifests
+// or a kustomization that take no values.
 type Source struct {
 	RepoURL string
 	Chart   string
@@ -35,12 +37,17 @@ type Source struct {
 	GitRepoURL  string
 	GitRevision string
 	GitPath     string
+	Manifests   bool
 }
 
 type Component struct {
 	Name      string
 	Namespace string
-	Source    Source
+	// ReleaseName is the Helm release, when it is not Name. Operators that
+	// split out of a Bud chart keep that chart's release, so their objects
+	// keep their names.
+	ReleaseName string
+	Source      Source
 	// ChartValueFiles live inside the chart itself (e.g. example.minimal.yaml).
 	// ArgoCD resolves them, so they are referenced, never merged by budctl.
 	ChartValueFiles []string
@@ -82,7 +89,19 @@ const (
 
 func injectsCA(s spec.Spec) bool { return s.TLS == spec.TLSSelfSigned || s.TLS == spec.TLSInternalCA }
 
+func usesCertManager(s spec.Spec) bool {
+	return s.TLS != spec.TLSExternal
+}
+
 // All is every component, in the order the ApplicationSet lists them.
+//
+// Each data store and cert-manager is an upstream operator chart plus a Bud
+// *-resources chart holding only what Bud runs on it, as in bud-runtime's
+// infra/appsets/addons.yaml. The resources Application keeps the old
+// component's name and release, so its objects keep their names; the
+// operator syncs first because the resources chart needs its CRDs. Where the
+// operator kept the old name (cert-manager, kyverno, opensandbox), the
+// resources are <name>-resources.
 var All = []Component{
 	{
 		Name: "argocd", Namespace: defaults.ArgoCDNamespace,
@@ -94,110 +113,206 @@ var All = []Component{
 		// gives an Ingress without that secret no Route, which leaves the
 		// Application Progressing. ArgoCD itself is already running from
 		// the Helm bootstrap, so nothing earlier needs this child synced.
-		SyncWave: 2,
+		SyncWave: 5,
 	},
 	{
 		Name: "dapr", Namespace: "dapr-system",
 		Source:    Source{RepoURL: "https://dapr.github.io/helm-charts", Chart: "dapr", Version: "1.19.1"},
 		BaseFiles: files("values.yaml"),
-		SyncWave:  3,
+		SyncWave:  6,
+	},
+	{
+		Name: "strimzi-cluster-operator", Namespace: "kafka",
+		Source:    Source{RepoURL: "quay.io/strimzi-helm", Chart: "strimzi-kafka-operator", Version: "1.4.0"},
+		BaseFiles: files("values.budruntime.yaml"),
+		SyncWave:  7,
 	},
 	{
 		Name: "kafka", Namespace: "kafka",
-		Source:          Source{RepoURL: budCharts, Chart: "kafka", Version: "0.1.1"},
+		Source:          Source{RepoURL: budCharts, Chart: "strimzi-resources", Version: "0.2.2"},
 		ChartValueFiles: []string{minimalExample},
 		BaseFiles:       files("values.budruntime.yaml"),
 		Secrets:         kafkaSecrets,
-		SyncWave:        4,
+		SyncWave:        8,
+	},
+	{
+		Name: "psmdb-operator", Namespace: "mongodb",
+		Source:    Source{RepoURL: "https://percona.github.io/percona-helm-charts", Chart: "psmdb-operator", Version: "1.23.2"},
+		BaseFiles: files("values.budruntime.yaml"),
+		SyncWave:  9,
 	},
 	{
 		Name: "mongodb", Namespace: "mongodb",
-		Source:          Source{RepoURL: budCharts, Chart: "mongodb", Version: "0.1.1"},
+		Source:          Source{RepoURL: budCharts, Chart: "psmdb-resources", Version: "0.2.2"},
 		ChartValueFiles: []string{minimalExample},
 		BaseFiles:       files("values.budruntime.yaml"),
 		Secrets:         mongodbSecrets,
-		SyncWave:        5,
+		SyncWave:        10,
 	},
 	{
 		Name: "cert-manager", Namespace: "cert-manager",
-		Source:  Source{RepoURL: budCharts, Chart: "cert-manager", Version: "0.1.4"},
-		Enabled: func(s spec.Spec) bool { return s.TLS != spec.TLSExternal },
+		Source:  Source{RepoURL: "quay.io/jetstack/charts", Chart: "cert-manager", Version: "1.21.3"},
+		Enabled: usesCertManager,
 		BaseFiles: func(s spec.Spec) []string {
 			if s.TLS == spec.TLSSelfSigned {
 				return []string{"values.budruntime.yaml", "values.selfsigned-ca.yaml"}
 			}
 			return []string{"values.budruntime.yaml"}
 		},
-		Values: certManagerValues, Secrets: certManagerSecrets,
+		Values:   certManagerValues,
 		SyncWave: 0,
 	},
 	{
-		Name: "kyverno", Namespace: "kyverno",
-		Source:    Source{RepoURL: budCharts, Chart: "kyverno", Version: "0.0.5"},
+		// NOTE: [AGENT]: The CA bundles Kyverno injects are trust-manager
+		// Bundles, so it runs only where a private CA has to be trusted.
+		Name: "trust-manager", Namespace: "cert-manager", ReleaseName: "cert-manager",
+		Source:    Source{RepoURL: "quay.io/jetstack/charts", Chart: "trust-manager", Version: "0.26.0"},
 		Enabled:   injectsCA,
-		BaseFiles: files("values.inject-ca.yaml", "values.budruntime.yaml"),
+		BaseFiles: files("values.budruntime.yaml"),
 		SyncWave:  1,
 	},
 	{
+		Name: "cert-manager-resources", Namespace: "cert-manager", ReleaseName: "cert-manager",
+		Source:  Source{RepoURL: budCharts, Chart: "cert-manager-resources", Version: "0.2.0"},
+		Enabled: usesCertManager,
+		BaseFiles: func(s spec.Spec) []string {
+			if s.TLS == spec.TLSSelfSigned {
+				return []string{"values.budruntime.yaml", "values.selfsigned-ca.yaml"}
+			}
+			return []string{"values.budruntime.yaml"}
+		},
+		Values: certManagerResourcesValues, Secrets: certManagerSecrets,
+		SyncWave: 2,
+	},
+	{
+		Name: "kyverno", Namespace: "kyverno",
+		Source:    Source{RepoURL: "https://kyverno.github.io/kyverno", Chart: "kyverno", Version: "3.8.2"},
+		Enabled:   injectsCA,
+		BaseFiles: files("values.yaml", "values.budruntime.yaml"),
+		SyncWave:  3,
+	},
+	{
+		Name: "kyverno-resources", Namespace: "kyverno", ReleaseName: "kyverno",
+		Source:    Source{RepoURL: budCharts, Chart: "kyverno-resources", Version: "0.1.0"},
+		Enabled:   injectsCA,
+		BaseFiles: files("values.inject-ca.yaml"),
+		SyncWave:  4,
+	},
+	{
+		Name: "clickhouse-operator", Namespace: "clickhouse",
+		Source:    Source{RepoURL: "https://docs.altinity.com/clickhouse-operator", Chart: "altinity-clickhouse-operator", Version: "0.28.0"},
+		BaseFiles: files("values.budruntime.yaml"),
+		SyncWave:  11,
+	},
+	{
 		Name: "clickhouse", Namespace: "clickhouse",
-		Source:          Source{RepoURL: budCharts, Chart: "clickhouse", Version: "0.1.2"},
+		Source:          Source{RepoURL: budCharts, Chart: "clickhouse-resources", Version: "0.2.1"},
 		ChartValueFiles: []string{minimalExample},
 		BaseFiles:       files("values.budruntime.yaml"),
 		Secrets:         clickhouseSecrets,
-		SyncWave:        6,
+		SyncWave:        12,
+	},
+	{
+		// NOTE: [AGENT]: Release postgres, as in bud-dev: the operator's
+		// object names and Deployment selector stay what the pre-split
+		// postgres chart created, so an upgrade adopts it in place. The
+		// barman-cloud plugin is left out: budctl enables no backups.
+		Name: "cnpg-system", Namespace: "postgres", ReleaseName: "postgres",
+		Source:    Source{RepoURL: "https://cloudnative-pg.github.io/charts", Chart: "cloudnative-pg", Version: "0.30.0"},
+		BaseFiles: onOpenShift("values.budruntime.yaml"),
+		SyncWave:  13,
 	},
 	{
 		Name: "postgres", Namespace: "postgres",
-		Source:          Source{RepoURL: budCharts, Chart: "postgres", Version: "0.1.1"},
+		Source:          Source{RepoURL: budCharts, Chart: "cnpg-resources", Version: "0.2.1"},
 		ChartValueFiles: []string{minimalExample},
 		BaseFiles:       files("values.budruntime.yaml", "values.minimal.budruntime.yaml"),
 		Secrets:         postgresSecrets,
-		SyncWave:        7,
+		SyncWave:        14,
+	},
+	{
+		Name: "seaweedfs-operator", Namespace: "seaweedfs",
+		Source:    Source{RepoURL: "https://seaweedfs.github.io/seaweedfs-operator", Chart: "seaweedfs-operator", Version: "0.2.2"},
+		BaseFiles: files("values.budruntime.yaml"),
+		Values:    seaweedOperatorValues,
+		SyncWave:  15,
 	},
 	{
 		Name: "seaweedfs", Namespace: "seaweedfs",
-		Source:          Source{RepoURL: budCharts, Chart: "seaweedfs", Version: "0.1.2"},
+		Source:          Source{RepoURL: budCharts, Chart: "seaweedfs-resources", Version: "0.2.2"},
 		ChartValueFiles: []string{minimalExample},
 		BaseFiles:       files("values.budruntime.yaml"),
 		Values:          seaweedValues, Secrets: seaweedSecrets,
-		SyncWave: 8,
+		SyncWave: 16,
 	},
 	{
 		Name: "valkey", Namespace: "valkey",
 		Source:    Source{RepoURL: "registry-1.docker.io/cloudpirates", Chart: "valkey", Version: "0.26.1"},
 		BaseFiles: onOpenShift("values.yaml", "values.minimal.yaml", "values.budruntime.yaml"),
 		Secrets:   valkeySecrets,
-		SyncWave:  9,
+		SyncWave:  17,
+	},
+	{
+		// NOTE: [AGENT]: The keycloak chart no longer bundles its operator:
+		// upstream ships it as a kustomization pinned to namespace keycloak.
+		Name: "keycloak-operator", Namespace: "keycloak",
+		Source: Source{
+			GitRepoURL: "https://github.com/keycloak/keycloak-k8s-resources.git", GitRevision: "26.8.2",
+			GitPath: "kubernetes", Manifests: true,
+		},
+		SyncWave: 18,
 	},
 	{
 		Name: "keycloak", Namespace: "keycloak",
-		Source:    Source{RepoURL: budCharts, Chart: "keycloak", Version: "0.2.1"},
+		Source:    Source{RepoURL: budCharts, Chart: "keycloak", Version: "0.5.0"},
 		BaseFiles: files("values.budruntime.yaml"),
 		Values:    keycloakValues, Secrets: keycloakSecrets,
-		SyncWave: 10,
+		SyncWave: 19,
+	},
+	{
+		// NOTE: [AGENT]: OpenSandbox publishes its chart only as a GitHub
+		// release asset, which ArgoCD cannot install, so it comes from the
+		// release tag; its subcharts are file:// siblings there. Release
+		// opensandbox-system, as in bud-dev.
+		Name: "opensandbox", Namespace: "opensandbox-system", ReleaseName: "opensandbox-system",
+		Source: Source{
+			GitRepoURL: "https://github.com/opensandbox-group/OpenSandbox.git", GitRevision: "helm/opensandbox/0.2.2",
+			GitPath: "kubernetes/charts/opensandbox",
+		},
+		BaseFiles: onOpenShift("values.budruntime.yaml", "values.minimal.yaml"),
+		Secrets:   openSandboxSecrets,
+		SyncWave:  21,
+	},
+	{
+		// NOTE: [AGENT]: Before opensandbox: it owns the opensandbox namespace
+		// the sandboxes run in and the registry pull Secrets.
+		Name: "opensandbox-resources", Namespace: "opensandbox-system", ReleaseName: "opensandbox-system",
+		Source:   Source{RepoURL: budCharts, Chart: "opensandbox-resources", Version: "0.1.0"},
+		Secrets:  openSandboxResourcesSecrets,
+		SyncWave: 20,
 	},
 	{
 		Name: "bud", Namespace: "bud",
-		Source:          Source{RepoURL: budCharts, Chart: "bud", Version: "1.4.0-next"},
+		Source:          Source{RepoURL: budCharts, Chart: "bud", Version: "1.5.1"},
 		ChartValueFiles: []string{minimalExample},
 		Values:          budValues, Secrets: budSecrets,
-		SyncWave: 12,
-	},
-	{
-		Name: "opensandbox", Namespace: "opensandbox-system",
-		Source:          Source{RepoURL: budCharts, Chart: "opensandbox", Version: "0.0.3"},
-		ChartValueFiles: []string{minimalExample},
-		BaseFiles:       onOpenShift(),
-		Secrets:         openSandboxSecrets,
-		SyncWave:        11,
+		SyncWave: 22,
 	},
 	{
 		Name: "bud-studio", Namespace: "bud-studio",
 		Source:  Source{RepoURL: budCharts, Chart: "budagent", Version: "0.3.6"},
 		Enabled: func(s spec.Spec) bool { return s.BudStudio },
 		Values:  budStudioValues, Secrets: budStudioSecrets,
-		SyncWave: 13,
+		SyncWave: 23,
 	},
+}
+
+// Release is the Helm release name ArgoCD renders c under.
+func (c Component) Release() string {
+	if c.ReleaseName != "" {
+		return c.ReleaseName
+	}
+	return c.Name
 }
 
 // IsEnabled reports whether the installation described by s includes c: its

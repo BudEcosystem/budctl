@@ -59,21 +59,21 @@ type chartsOCIEntry struct {
 func chartsScopeAlways(*check.Ctx) bool { return true }
 
 var chartsOCICatalogue = []chartsOCIEntry{
-	{"bud", "1.4.0-next", chartsScopeAlways, "the platform itself"},
-	{"keycloak", "0.2.1", chartsScopeAlways, "the identity provider every service authenticates against"},
-	{"cert-manager", "0.1.4", func(c *check.Ctx) bool {
+	{"bud", "1.5.1", chartsScopeAlways, "the platform itself"},
+	{"keycloak", "0.5.0", chartsScopeAlways, "the identity provider every service authenticates against"},
+	{"cert-manager-resources", "0.2.0", func(c *check.Ctx) bool {
 		// Only ACME issuance needs the operator; a customer-provided certificate
 		// is a Secret, and cert-manager is then an addon rather than a step in
 		// the critical path.
 		return strings.HasPrefix(string(c.Answers.TLS), "acme")
 	}, "issues the certificate for every published hostname"},
-	{"postgres", "0.1.1", chartsScopeInClusterData, "CloudNativePG cluster for every service database"},
-	{"clickhouse", "0.1.2", chartsScopeInClusterData, "budmetrics and gateway analytics storage"},
-	{"kafka", "0.1.1", chartsScopeInClusterData, "the event bus"},
-	{"mongodb", "0.1.1", chartsScopeInClusterData, "Novu's datastore"},
-	{"seaweedfs", "0.1.2", chartsScopeInClusterData, "the S3 object store the model registry writes to"},
-	{"opensandbox", "0.0.3", chartsScopeAlways, "the sandbox runtime behind the code interpreter"},
-	{"kyverno", "0.0.5", chartsScopeOptional, "CA-injection addon for self-signed and internal-CA installations"},
+	{"cnpg-resources", "0.2.1", chartsScopeInClusterData, "CloudNativePG cluster for every service database"},
+	{"clickhouse-resources", "0.2.1", chartsScopeInClusterData, "budmetrics and gateway analytics storage"},
+	{"strimzi-resources", "0.2.2", chartsScopeInClusterData, "the event bus"},
+	{"psmdb-resources", "0.2.2", chartsScopeInClusterData, "Novu's datastore"},
+	{"seaweedfs-resources", "0.2.2", chartsScopeInClusterData, "the S3 object store the model registry writes to"},
+	{"opensandbox-resources", "0.1.0", chartsScopeAlways, "the sandbox namespace and registry Secrets behind the code interpreter"},
+	{"kyverno-resources", "0.1.0", chartsScopeOptional, "CA-injection addon for self-signed and internal-CA installations"},
 	{"budagent", "0.3.6", chartsScopeOptional, "bud-studio addon, installed only when selected"},
 }
 
@@ -441,7 +441,7 @@ func chartsClassicSeverity(c *check.Ctx, t intake.EgressTarget) (check.Severity,
 }
 
 func chartsIsDataStoreRepo(u string) bool {
-	for _, h := range []string{"cloudnative-pg.github.io", "docs.altinity.com", "percona.github.io"} {
+	for _, h := range []string{"cloudnative-pg.github.io", "docs.altinity.com", "percona.github.io", "seaweedfs.github.io"} {
 		if strings.Contains(u, h) {
 			return true
 		}
