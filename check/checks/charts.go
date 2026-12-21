@@ -72,8 +72,8 @@ var chartsOCICatalogue = []chartsOCIEntry{
 	{"strimzi-resources", "0.2.2", chartsScopeInClusterData, "the event bus"},
 	{"psmdb-resources", "0.2.2", chartsScopeInClusterData, "Novu's datastore"},
 	{"seaweedfs-resources", "0.2.2", chartsScopeInClusterData, "the S3 object store the model registry writes to"},
-	{"opensandbox", "0.0.3", chartsScopeAlways, "the sandbox runtime behind the code interpreter"},
-	{"kyverno", "0.0.5", chartsScopeOptional, "CA-injection addon for self-signed and internal-CA installations"},
+	{"opensandbox-resources", "0.1.0", chartsScopeAlways, "the sandbox namespace and registry Secrets behind the code interpreter"},
+	{"kyverno-resources", "0.1.0", chartsScopeOptional, "CA-injection addon for self-signed and internal-CA installations"},
 	{"budagent", "0.3.6", chartsScopeOptional, "bud-studio addon, installed only when selected"},
 }
 

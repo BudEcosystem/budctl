@@ -192,9 +192,9 @@ func TestChartsOCIBlocksWhenThePinnedUmbrellaChartIsAbsent(t *testing.T) {
 // either, because selecting it later is when it bites.
 func TestChartsOCIRisksWhenOnlyAnUnselectedAddonIsAbsent(t *testing.T) {
 	r := chartsRun(t, vanilla(), "charts.oci",
-		chartsAllOK(chartsCode("/charts/kyverno/manifests/", http.StatusNotFound)), nil)
+		chartsAllOK(chartsCode("/charts/kyverno-resources/manifests/", http.StatusNotFound)), nil)
 	assertStatus(t, r, "RISK")
-	chartsMentions(t, r, "kyverno:0.0.5", "CA-injection addon")
+	chartsMentions(t, r, "kyverno-resources:0.1.0", "CA-injection addon")
 }
 
 // Scope is answer-driven: the same missing chart is a blocker or a risk

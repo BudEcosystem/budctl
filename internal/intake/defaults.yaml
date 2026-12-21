@@ -183,6 +183,10 @@ egress:
     label: SeaweedFS charts
     when: install
     consequence: the SeaweedFS operator cannot be installed, so no S3 object store starts
+  - url: https://kyverno.github.io/kyverno/index.yaml
+    label: Kyverno charts
+    when: optional
+    consequence: the Kyverno addon that injects a private CA cannot be installed
   - url: https://openebs.github.io/openebs/index.yaml
     label: OpenEBS charts
     when: optional
@@ -219,6 +223,10 @@ egress:
     label: Keycloak operator manifests (GitHub)
     when: install
     consequence: the ArgoCD repo-server cannot clone the Keycloak operator manifests, so Keycloak never starts
+  - url: https://github.com/opensandbox-group/OpenSandbox.git/info/refs?service=git-upload-pack
+    label: OpenSandbox chart (GitHub)
+    when: install
+    consequence: the ArgoCD repo-server cannot clone the OpenSandbox chart, so the code interpreter has no sandbox runtime
   - url: https://objects.githubusercontent.com
     label: GitHub release asset CDN
     when: runtime
