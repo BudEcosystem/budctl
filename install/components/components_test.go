@@ -335,3 +335,16 @@ func TestKeycloakServiceAccountMatchesReference(t *testing.T) {
 		t.Errorf("service account differs from the reference realm:\n got: %s\nwant: %s", got, want)
 	}
 }
+
+// A component that takes objects over must name a real one, and sync no
+// later than the installer's prune pass, which runs after every sync.
+func TestTakesOverNamesAComponent(t *testing.T) {
+	for _, c := range All {
+		if c.TakesOver == "" {
+			continue
+		}
+		if _, ok := Lookup(c.TakesOver); !ok {
+			t.Errorf("%s takes over from %q, which is not a component", c.Name, c.TakesOver)
+		}
+	}
+}

@@ -71,6 +71,9 @@ type Parameters struct {
 	NoPush      bool
 	NoBootstrap bool
 	NoSync      bool
+	// NoPrune leaves in place the objects a component deployed and no
+	// longer renders, and only reports them.
+	NoPrune bool
 	// Yes accepts both irreversible steps (the push and the cluster
 	// installation) without calling Confirm.
 	Yes bool

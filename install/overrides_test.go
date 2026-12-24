@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BudEcosystem/budctl/install/components"
 )
 
 func TestOverridesRouteByComponent(t *testing.T) {
@@ -115,5 +117,34 @@ func TestEnvRejectsMalformedEntriesWithoutEchoingSecrets(t *testing.T) {
 	_, _, err := Overrides{SecretEnv: []string{"budapp.BAD-NAME=super-secret-value"}}.Resolve()
 	if err == nil || strings.Contains(err.Error(), "super-secret-value") {
 		t.Fatalf("--env-secret error must name the key only: %v", err)
+	}
+}
+
+func TestDisableServiceTurnsTheBudServiceOff(t *testing.T) {
+	values, _, err := Overrides{
+		Values:           []string{"bud.microservices.budsim.replicas=2"},
+		DisabledServices: []string{"budsim", "askbud"},
+	}.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	services := values["bud"]["microservices"].(map[string]any)
+	for _, name := range []string{"budsim", "askbud"} {
+		if enabled, ok := services[name].(map[string]any)["enabled"].(bool); !ok || enabled {
+			t.Errorf("%s is not turned off: %v", name, services[name])
+		}
+	}
+	if services["budsim"].(map[string]any)["replicas"] == nil {
+		t.Error("--disable-service dropped the service's other overrides")
+	}
+	if got := strings.Join(components.DisabledBudServices(values["bud"]), " "); got != "askbud budsim" {
+		t.Errorf("disabled services: %q", got)
+	}
+}
+
+func TestDisableServiceRejectsAnUnknownService(t *testing.T) {
+	_, _, err := Overrides{DisabledServices: []string{"budsimm"}}.Resolve()
+	if err == nil || !strings.Contains(err.Error(), "not a Bud service") || !strings.Contains(err.Error(), "budsim,") {
+		t.Fatalf("got %v", err)
 	}
 }

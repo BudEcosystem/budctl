@@ -120,3 +120,88 @@ func TestSyncRequestsAHardRefresh(t *testing.T) {
 		t.Fatalf("sync request did not ask for a hard refresh: %s", b)
 	}
 }
+
+func withResources(status map[string]any, resources ...map[string]any) map[string]any {
+	list := make([]any, len(resources))
+	for i, r := range resources {
+		list[i] = r
+	}
+	status["resources"] = list
+	return status
+}
+
+func leftover(kind, name string) map[string]any {
+	return map[string]any{"group": "apps", "kind": kind, "namespace": "kafka", "name": name, "status": "OutOfSync", "requiresPruning": true}
+}
+
+// After an upgrade a component still tracks the objects another one takes
+// over. It is healthy and has nothing left to apply, so the sync is done.
+func TestSyncAcceptsAnApplicationOnlyWaitingToBePruned(t *testing.T) {
+	fastSync(t)
+	status := withResources(outcome("Succeeded", "OutOfSync", "Healthy", "ok"), leftover("Deployment", "old-operator"))
+	client, sent := fakeArgo(t, []map[string]any{status})
+	err := client.SyncArgoApplicationWith(context.Background(), "argocd", "e2e-bud", time.Minute, SyncOptions{AllowPrunePending: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 1 {
+		t.Fatalf("sent %d sync requests, want 1", len(*sent))
+	}
+}
+
+// Real drift is still retried, whether or not something waits to be pruned.
+func TestSyncStillRetriesDriftNextToPendingPrunes(t *testing.T) {
+	fastSync(t)
+	drifted := map[string]any{"group": "", "kind": "ConfigMap", "namespace": "kafka", "name": "settings", "status": "OutOfSync"}
+	client, sent := fakeArgo(t, []map[string]any{
+		withResources(outcome("Succeeded", "OutOfSync", "Healthy", "ok"), leftover("Deployment", "old-operator"), drifted),
+		outcome("Succeeded", "Synced", "Healthy", "ok"),
+	})
+	err := client.SyncArgoApplicationWith(context.Background(), "argocd", "e2e-bud", time.Minute, SyncOptions{AllowPrunePending: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 2 {
+		t.Fatalf("sent %d sync requests, want 2", len(*sent))
+	}
+}
+
+// A plain sync never prunes; a prune names exactly the objects to delete.
+func TestSyncPrunesOnlyTheNamedResources(t *testing.T) {
+	fastSync(t)
+	client, sent := fakeArgo(t, []map[string]any{outcome("Succeeded", "Synced", "Healthy", "ok")})
+	if err := client.SyncArgoApplication(context.Background(), "argocd", "e2e-bud", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	old := AppResource{Group: "apps", Kind: "Deployment", Namespace: "kafka", Name: "old-operator"}
+	err := client.SyncArgoApplicationWith(context.Background(), "argocd", "e2e-bud", time.Minute, SyncOptions{Prune: true, Resources: []AppResource{old}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := json.Marshal((*sent)[0])
+	if !strings.Contains(string(plain), `"prune":false`) || strings.Contains(string(plain), `"resources"`) {
+		t.Fatalf("a plain sync must not prune or select: %s", plain)
+	}
+	prune, _ := json.Marshal((*sent)[1])
+	want := `"resources":[{"group":"apps","kind":"Deployment","name":"old-operator","namespace":"kafka"}]`
+	if !strings.Contains(string(prune), `"prune":true`) || !strings.Contains(string(prune), want) {
+		t.Fatalf("prune request: %s", prune)
+	}
+}
+
+func TestPrunePendingListsWhatArgoCDWouldDelete(t *testing.T) {
+	fastSync(t)
+	refresh := refreshTimeout
+	refreshTimeout = 0
+	t.Cleanup(func() { refreshTimeout = refresh })
+	synced := map[string]any{"group": "", "kind": "Service", "namespace": "kafka", "name": "kept", "status": "Synced"}
+	status := withResources(outcome("Succeeded", "OutOfSync", "Healthy", "ok"), leftover("Deployment", "old-operator"), synced)
+	client, _ := fakeArgo(t, []map[string]any{status})
+	pending, only, err := client.PrunePending(context.Background(), "argocd", "e2e-bud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !only || len(pending) != 1 || pending[0].String() != "Deployment/kafka/old-operator" {
+		t.Fatalf("pending %v, only %v", pending, only)
+	}
+}

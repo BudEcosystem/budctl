@@ -199,7 +199,7 @@ appsets/production.yaml:
                       manifests: false
                       name: opensandbox
                       namespace: opensandbox-system
-                      releaseName: opensandbox-system
+                      releaseName: opensandbox
                       valueFiles:
                         - $values/values/opensandbox/values.production.yaml
                         - $values/values/opensandbox/secrets.production.yaml
@@ -208,7 +208,7 @@ appsets/production.yaml:
                       manifests: false
                       name: opensandbox-resources
                       namespace: opensandbox-system
-                      releaseName: opensandbox-system
+                      releaseName: opensandbox
                       repoURL: registry.bud.studio/charts
                       targetRevision: 0.1.0
                       valueFiles:
