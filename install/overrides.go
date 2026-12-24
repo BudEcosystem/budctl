@@ -28,11 +28,13 @@ type Overrides struct {
 	Env []string
 	// SecretEnv are like Env but land in bud's SOPS file (--env-secret).
 	SecretEnv []string
+	// DisabledServices are Bud services to leave out (--disable-service).
+	DisabledServices []string
 }
 
 // Empty reports whether no override was given.
 func (o Overrides) Empty() bool {
-	return len(o.ValueFiles)+len(o.Values)+len(o.StringValues)+len(o.FileValues)+len(o.JSONValues)+len(o.SecretValues)+len(o.Env)+len(o.SecretEnv) == 0
+	return len(o.ValueFiles)+len(o.Values)+len(o.StringValues)+len(o.FileValues)+len(o.JSONValues)+len(o.SecretValues)+len(o.Env)+len(o.SecretEnv)+len(o.DisabledServices) == 0
 }
 
 // Resolve parses the overrides into per-component values and secrets.
@@ -80,6 +82,9 @@ func (o Overrides) Resolve() (values, secrets map[string]map[string]any, err err
 		}
 	}
 	if err := setEnv(merged, o.Env, "--env", true); err != nil {
+		return nil, nil, err
+	}
+	if err := disableServices(merged, o.DisabledServices); err != nil {
 		return nil, nil, err
 	}
 	if values, err = route(merged, "--set"); err != nil {
@@ -137,6 +142,34 @@ func setEnv(tree map[string]any, entries []string, flag string, echo bool) error
 			node = next
 		}
 		node[name] = value
+	}
+	return nil
+}
+
+// disableServices sets bud.microservices.<service>.enabled to false for each
+// named service, which makes bud's chart render nothing for it.
+func disableServices(tree map[string]any, services []string) error {
+	for _, service := range services {
+		known := false
+		for _, name := range components.BudServices {
+			known = known || name == service
+		}
+		if !known {
+			return fmt.Errorf("--disable-service %s: not a Bud service (services: %s)", service, strings.Join(components.BudServices, ", "))
+		}
+		node := tree
+		for _, step := range []string{"bud", "microservices", service} {
+			next, isMap := node[step].(map[string]any)
+			if !isMap {
+				if node[step] != nil {
+					return fmt.Errorf("--disable-service %s: bud.microservices.%s is not a map", service, service)
+				}
+				next = map[string]any{}
+				node[step] = next
+			}
+			node = next
+		}
+		node["enabled"] = false
 	}
 	return nil
 }

@@ -145,6 +145,27 @@ budctl install --yes \
   --env-secret budcluster.HF_TOKEN="$HF_TOKEN"
 ```
 
+Leave a Bud service out with `--disable-service`, once per service. The
+bud chart then renders nothing for it: no Deployment, Service or pub/sub
+subscription. The plan lists the services that are off, and running without
+the flag turns them back on:
+
+```sh
+budctl install --yes --disable-service budsim --disable-service askbud
+```
+
+The services are `askbud`, `budadmin`, `budapp`, `budcache`, `budcluster`,
+`budcodeinterpreter`, `budcustomer`, `buddoc`, `budeval`, `budevent`,
+`budgateway`, `budmetrics`, `budmodel`, `budnotify`, `budpipeline`,
+`budplayground`, `budprompt`, `budsentinel`, `budsim`, `mcpgateway`,
+`semanticRouter`, `waav` and `waavFront`. budctl does not check that the
+services left on work without the ones turned off, and the chart keeps the
+ingress host of a web service that is off (`admin.`, `ask.` and so on),
+which then answers with an error. Like the other overrides, the list is
+saved with the installation and replaced as a whole when any override flag
+is given. To leave out a whole component (a data store, OpenSandbox), use
+`--skip-component`.
+
 Inspect the result before or after committing:
 
 ```sh
@@ -153,6 +174,35 @@ budctl install --dry-run=manifests                     # the ApplicationSet and 
 budctl install --dry-run=render --render-dir out        # every chart templated, like helm template
 budctl values view --component keycloak                # what is committed
 ```
+
+### Upgrade an installation
+
+Chart versions are built into budctl, so an upgrade is a newer budctl run
+against the same environment. Preview it first: on an installed environment
+the plan marks every component that is new or changes chart or version.
+
+```sh
+budctl install --dry-run   # what changes
+budctl install --yes       # upgrade in place
+```
+
+The run resumes the saved choices and credentials, commits the new
+configuration, upgrades ArgoCD and syncs every component in order. Nothing is
+deleted while components sync. Once all of them have, budctl prunes what each
+one deployed before and no longer does, and lists it. That is what moves an
+installation from the charts that bundled their operator to the split
+operator and `*-resources` charts: the new operator component adopts or
+replaces the bundled one first, and the old chart's leftovers go last.
+
+Where a new operator drops an API version the old one stored objects in,
+budctl moves the CRDs and their objects to the new version before that
+operator syncs. Strimzi 1.x needs this for `v1beta2`; it is the step
+Strimzi's own `crd-upgrade` tool performs.
+
+budctl never deletes a CustomResourceDefinition, a Namespace or a
+PersistentVolumeClaim this way, and it leaves a component alone when the
+component taking its objects over was skipped with `--skip-component`. Both
+are reported. `--no-prune` keeps every leftover and only lists them.
 
 ### Watch and manage an installation
 

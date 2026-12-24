@@ -10,6 +10,7 @@ import (
 
 	authzv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -371,6 +372,7 @@ var (
 	syncPoll       = 3 * time.Second
 	syncBackoff    = 5 * time.Second
 	syncBackoffMax = 30 * time.Second
+	refreshTimeout = 2 * time.Minute
 )
 
 // SyncArgoApplication requests a sync and waits for ArgoCD to report both the
@@ -381,6 +383,108 @@ var (
 // validates are applied in the same pass. It uses the Application API
 // directly so the argocd CLI is not a host dependency.
 func (k *Client) SyncArgoApplication(ctx context.Context, namespace, name string, timeout time.Duration) error {
+	return k.SyncArgoApplicationWith(ctx, namespace, name, timeout, SyncOptions{})
+}
+
+// SyncOptions change what one requested sync does and when it counts as done.
+type SyncOptions struct {
+	// Prune deletes the objects the Application tracks but no longer renders.
+	Prune bool
+	// Resources limits the sync to these objects; empty means all of them.
+	Resources []AppResource
+	// AllowPrunePending accepts an Application that is healthy and out of
+	// sync only because objects are waiting to be pruned. An upgrade that
+	// moves objects to another Application leaves them so until that one has
+	// taken them over.
+	AllowPrunePending bool
+}
+
+// AppResource is one object an Application tracks.
+type AppResource struct {
+	Group     string
+	Kind      string
+	Namespace string
+	Name      string
+}
+
+func (r AppResource) String() string {
+	if r.Namespace == "" {
+		return r.Kind + "/" + r.Name
+	}
+	return r.Kind + "/" + r.Namespace + "/" + r.Name
+}
+
+// PrunePending lists the objects ArgoCD would delete from an Application on a
+// sync with prune: those it tracks and the source no longer renders. The
+// second result is false when something else is out of sync too.
+func (k *Client) PrunePending(ctx context.Context, namespace, name string) ([]AppResource, bool, error) {
+	resource := k.Dynamic.Resource(ApplicationGVR).Namespace(namespace)
+	// NOTE: the list ArgoCD last recorded can predate another Application
+	// taking some of these objects over, so it is refreshed first. The
+	// controller removes the annotation once it has compared again.
+	refresh := []byte(`{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}`)
+	if _, err := resource.Patch(ctx, name, types.MergePatchType, refresh, metav1.PatchOptions{}); err != nil {
+		return nil, false, fmt.Errorf("refresh %s/%s: %w", namespace, name, err)
+	}
+	deadline := time.Now().Add(refreshTimeout)
+	for {
+		app, err := resource.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, false, err
+		}
+		if _, refreshing := app.GetAnnotations()["argocd.argoproj.io/refresh"]; !refreshing || time.Now().After(deadline) {
+			pending, only := prunePending(app)
+			return pending, only, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(syncPoll):
+		}
+	}
+}
+
+func prunePending(app *unstructured.Unstructured) ([]AppResource, bool) {
+	resources, _, _ := unstructured.NestedSlice(app.Object, "status", "resources")
+	var pending []AppResource
+	only := true
+	for _, item := range resources {
+		r, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if status, _ := r["status"].(string); status != "OutOfSync" {
+			continue
+		}
+		if prune, _ := r["requiresPruning"].(bool); !prune {
+			only = false
+			continue
+		}
+		text := func(key string) string {
+			v, _ := r[key].(string)
+			return v
+		}
+		pending = append(pending, AppResource{Group: text("group"), Kind: text("kind"), Namespace: text("namespace"), Name: text("name")})
+	}
+	return pending, only
+}
+
+// ScaleDeployment sets a Deployment's replicas. It reports false, without an
+// error, when the Deployment does not exist.
+func (k *Client) ScaleDeployment(ctx context.Context, namespace, name string, replicas int32) (bool, error) {
+	patch := []byte(fmt.Sprintf(`{"spec":{"replicas":%d}}`, replicas))
+	_, err := k.Clientset.AppsV1().Deployments(namespace).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("scale deployment %s/%s: %w", namespace, name, err)
+	}
+	return true, nil
+}
+
+// SyncArgoApplicationWith is SyncArgoApplication with options.
+func (k *Client) SyncArgoApplicationWith(ctx context.Context, namespace, name string, timeout time.Duration, opts SyncOptions) error {
 	gvr := schema.GroupVersionResource{Group: "argoproj.io", Version: "v1alpha1", Resource: "applications"}
 	resource := k.Dynamic.Resource(gvr).Namespace(namespace)
 	deadline := time.Now().Add(timeout)
@@ -425,11 +529,19 @@ func (k *Client) SyncArgoApplication(ctx context.Context, namespace, name string
 		// A hard refresh makes the repo-server render afresh. Without it a
 		// failure it cached moments earlier (a SOPS key still being mounted, a
 		// chart repository still starting) is served back on every retry.
+		syncSpec := map[string]any{"prune": opts.Prune, "syncOptions": syncOptions}
+		if len(opts.Resources) > 0 {
+			selected := make([]any, 0, len(opts.Resources))
+			for _, r := range opts.Resources {
+				selected = append(selected, map[string]any{"group": r.Group, "kind": r.Kind, "namespace": r.Namespace, "name": r.Name})
+			}
+			syncSpec["resources"] = selected
+		}
 		operation, err := json.Marshal(map[string]any{
 			"metadata": map[string]any{"annotations": map[string]any{"argocd.argoproj.io/refresh": "hard"}},
 			"operation": map[string]any{
 				"initiatedBy": map[string]any{"username": "budctl"},
-				"sync":        map[string]any{"prune": false, "syncOptions": syncOptions},
+				"sync":        syncSpec,
 			},
 		})
 		if err != nil {
@@ -462,6 +574,8 @@ func (k *Client) SyncArgoApplication(ctx context.Context, namespace, name string
 				switch {
 				case !current:
 				case phase == "Succeeded" && syncStatus == "Synced" && health == "Healthy":
+					return nil
+				case phase == "Succeeded" && health == "Healthy" && opts.AllowPrunePending && onlyPrunePending(app):
 					return nil
 				case phase == "Succeeded" && syncStatus != "Synced":
 					failed = true // drifted after syncing; sync again
@@ -528,4 +642,11 @@ func (k *Client) Seed(fq, namespace string, objs []Object) {
 		k.cache = map[string][]Object{}
 	}
 	k.cache[fq+"|"+namespace] = objs
+}
+
+// onlyPrunePending reports whether an Application is out of sync solely
+// because objects are waiting to be pruned.
+func onlyPrunePending(app *unstructured.Unstructured) bool {
+	pending, only := prunePending(app)
+	return only && len(pending) > 0
 }

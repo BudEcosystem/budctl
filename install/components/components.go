@@ -62,6 +62,32 @@ type Component struct {
 	Secrets func(spec.Spec, spec.GeneratedSecrets) map[string]any
 	// SyncWave orders the bootstrap's child syncs, lowest first.
 	SyncWave int
+	// TakesOver names the component whose chart deployed this one's objects
+	// before the operators were split out. On an upgrade that component's
+	// leftovers are pruned only once this one has synced, because pruning
+	// first would delete what this one is about to adopt (CRDs, and with
+	// them the data stores).
+	TakesOver string
+	// Stops lists Deployments of the pre-split layout that are scaled to
+	// zero before this component syncs, because they cannot run next to
+	// their replacement.
+	Stops []Workload
+	// StoresCRDsAs lists API groups whose installed CRDs are moved to one
+	// storage version before this component syncs, because its chart drops
+	// the older versions from them.
+	StoresCRDsAs []CRDStorage
+}
+
+// CRDStorage is the storage version the CRDs of one API group must have.
+type CRDStorage struct {
+	Group   string
+	Version string
+}
+
+// Workload names a Deployment.
+type Workload struct {
+	Namespace string
+	Name      string
 }
 
 func files(names ...string) func(spec.Spec) []string {
@@ -123,9 +149,17 @@ var All = []Component{
 	},
 	{
 		Name: "strimzi-cluster-operator", Namespace: "kafka",
-		Source:    Source{RepoURL: "quay.io/strimzi-helm", Chart: "strimzi-kafka-operator", Version: "1.4.0"},
-		BaseFiles: files("values.budruntime.yaml"),
-		SyncWave:  7,
+		TakesOver: "kafka",
+		// NOTE: Strimzi 1.x stores v1 only and 1.4 drops v1beta2 from its
+		// CRDs. The 0.51 operator of the pre-split kafka chart serves v1 and
+		// still stores v1beta2, so the API server refuses the new CRDs until
+		// the stored objects are moved. This is what Strimzi's crd-upgrade
+		// tool does; Bud's Kafka resources set no field v1 removed, so they
+		// need no conversion first.
+		StoresCRDsAs: []CRDStorage{{Group: "kafka.strimzi.io", Version: "v1"}, {Group: "core.strimzi.io", Version: "v1"}},
+		Source:       Source{RepoURL: "quay.io/strimzi-helm", Chart: "strimzi-kafka-operator", Version: "1.4.0"},
+		BaseFiles:    files("values.budruntime.yaml"),
+		SyncWave:     7,
 	},
 	{
 		Name: "kafka", Namespace: "kafka",
@@ -137,6 +171,7 @@ var All = []Component{
 	},
 	{
 		Name: "psmdb-operator", Namespace: "mongodb",
+		TakesOver: "mongodb",
 		Source:    Source{RepoURL: "https://percona.github.io/percona-helm-charts", Chart: "psmdb-operator", Version: "1.23.2"},
 		BaseFiles: files("values.budruntime.yaml"),
 		SyncWave:  9,
@@ -166,6 +201,7 @@ var All = []Component{
 		// NOTE: [AGENT]: The CA bundles Kyverno injects are trust-manager
 		// Bundles, so it runs only where a private CA has to be trusted.
 		Name: "trust-manager", Namespace: "cert-manager", ReleaseName: "cert-manager",
+		TakesOver: "cert-manager",
 		Source:    Source{RepoURL: "quay.io/jetstack/charts", Chart: "trust-manager", Version: "0.26.0"},
 		Enabled:   injectsCA,
 		BaseFiles: files("values.budruntime.yaml"),
@@ -173,8 +209,9 @@ var All = []Component{
 	},
 	{
 		Name: "cert-manager-resources", Namespace: "cert-manager", ReleaseName: "cert-manager",
-		Source:  Source{RepoURL: budCharts, Chart: "cert-manager-resources", Version: "0.2.0"},
-		Enabled: usesCertManager,
+		TakesOver: "cert-manager",
+		Source:    Source{RepoURL: budCharts, Chart: "cert-manager-resources", Version: "0.2.0"},
+		Enabled:   usesCertManager,
 		BaseFiles: func(s spec.Spec) []string {
 			if s.TLS == spec.TLSSelfSigned {
 				return []string{"values.budruntime.yaml", "values.selfsigned-ca.yaml"}
@@ -193,6 +230,7 @@ var All = []Component{
 	},
 	{
 		Name: "kyverno-resources", Namespace: "kyverno", ReleaseName: "kyverno",
+		TakesOver: "kyverno",
 		Source:    Source{RepoURL: budCharts, Chart: "kyverno-resources", Version: "0.1.0"},
 		Enabled:   injectsCA,
 		BaseFiles: files("values.inject-ca.yaml"),
@@ -200,6 +238,11 @@ var All = []Component{
 	},
 	{
 		Name: "clickhouse-operator", Namespace: "clickhouse",
+		TakesOver: "clickhouse",
+		// NOTE: the Altinity operator has no leader election, so the one the
+		// pre-split clickhouse chart installed must not reconcile next to
+		// this one. It is pruned with the rest of that chart's leftovers.
+		Stops:     []Workload{{Namespace: "clickhouse", Name: "clickhouse-altinity-clickhouse-operator"}},
 		Source:    Source{RepoURL: "https://docs.altinity.com/clickhouse-operator", Chart: "altinity-clickhouse-operator", Version: "0.28.0"},
 		BaseFiles: files("values.budruntime.yaml"),
 		SyncWave:  11,
@@ -218,6 +261,7 @@ var All = []Component{
 		// postgres chart created, so an upgrade adopts it in place. The
 		// barman-cloud plugin is left out: budctl enables no backups.
 		Name: "cnpg-system", Namespace: "postgres", ReleaseName: "postgres",
+		TakesOver: "postgres",
 		Source:    Source{RepoURL: "https://cloudnative-pg.github.io/charts", Chart: "cloudnative-pg", Version: "0.30.0"},
 		BaseFiles: onOpenShift("values.budruntime.yaml"),
 		SyncWave:  13,
@@ -232,6 +276,7 @@ var All = []Component{
 	},
 	{
 		Name: "seaweedfs-operator", Namespace: "seaweedfs",
+		TakesOver: "seaweedfs",
 		Source:    Source{RepoURL: "https://seaweedfs.github.io/seaweedfs-operator", Chart: "seaweedfs-operator", Version: "0.2.2"},
 		BaseFiles: files("values.budruntime.yaml"),
 		Values:    seaweedOperatorValues,
@@ -256,6 +301,7 @@ var All = []Component{
 		// NOTE: [AGENT]: The keycloak chart no longer bundles its operator:
 		// upstream ships it as a kustomization pinned to namespace keycloak.
 		Name: "keycloak-operator", Namespace: "keycloak",
+		TakesOver: "keycloak",
 		Source: Source{
 			GitRepoURL: "https://github.com/keycloak/keycloak-k8s-resources.git", GitRevision: "26.8.2",
 			GitPath: "kubernetes", Manifests: true,
@@ -272,9 +318,13 @@ var All = []Component{
 	{
 		// NOTE: [AGENT]: OpenSandbox publishes its chart only as a GitHub
 		// release asset, which ArgoCD cannot install, so it comes from the
-		// release tag; its subcharts are file:// siblings there. Release
-		// opensandbox-system, as in bud-dev.
-		Name: "opensandbox", Namespace: "opensandbox-system", ReleaseName: "opensandbox-system",
+		// release tag; its subcharts are file:// siblings there.
+		//
+		// WARN: the release stays opensandbox, what the pre-split chart was
+		// installed as. bud-dev uses opensandbox-system, but the release is
+		// in the Deployments' selectors, which are immutable: under another
+		// name an upgrade cannot apply them.
+		Name: "opensandbox", Namespace: "opensandbox-system",
 		Source: Source{
 			GitRepoURL: "https://github.com/opensandbox-group/OpenSandbox.git", GitRevision: "helm/opensandbox/0.2.2",
 			GitPath: "kubernetes/charts/opensandbox",
@@ -286,10 +336,11 @@ var All = []Component{
 	{
 		// NOTE: [AGENT]: Before opensandbox: it owns the opensandbox namespace
 		// the sandboxes run in and the registry pull Secrets.
-		Name: "opensandbox-resources", Namespace: "opensandbox-system", ReleaseName: "opensandbox-system",
-		Source:   Source{RepoURL: budCharts, Chart: "opensandbox-resources", Version: "0.1.0"},
-		Secrets:  openSandboxResourcesSecrets,
-		SyncWave: 20,
+		Name: "opensandbox-resources", Namespace: "opensandbox-system", ReleaseName: "opensandbox",
+		TakesOver: "opensandbox",
+		Source:    Source{RepoURL: budCharts, Chart: "opensandbox-resources", Version: "0.1.0"},
+		Secrets:   openSandboxResourcesSecrets,
+		SyncWave:  20,
 	},
 	{
 		Name: "bud", Namespace: "bud",
@@ -421,4 +472,31 @@ func Layers() (map[string][]byte, error) {
 		return nil
 	})
 	return out, err
+}
+
+// BudServices are the services of the bud chart that can be turned off, the
+// keys under its microservices value that carry an enabled switch.
+//
+// WARN: this follows the pinned bud chart; update it when a bump adds or
+// removes a service.
+var BudServices = []string{
+	"askbud", "budadmin", "budapp", "budcache", "budcluster", "budcodeinterpreter",
+	"budcustomer", "buddoc", "budeval", "budevent", "budgateway", "budmetrics",
+	"budmodel", "budnotify", "budpipeline", "budplayground", "budprompt",
+	"budsentinel", "budsim", "mcpgateway", "semanticRouter", "waav", "waavFront",
+}
+
+// DisabledBudServices lists the bud services the given bud values turn off,
+// sorted, however they were set.
+func DisabledBudServices(budValues map[string]any) []string {
+	services, _ := budValues["microservices"].(map[string]any)
+	var out []string
+	for name, value := range services {
+		service, _ := value.(map[string]any)
+		if enabled, ok := service["enabled"].(bool); ok && !enabled {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/BudEcosystem/budctl/install/components"
 	"github.com/BudEcosystem/budctl/install/spec"
 	"github.com/BudEcosystem/budctl/k8s"
+	"github.com/BudEcosystem/budctl/status"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
@@ -65,6 +66,7 @@ type installParams struct {
 	noPush          bool
 	noBootstrap     bool
 	noSync          bool
+	noPrune         bool
 	statePath       string
 	fresh           bool
 	overrides       install.Overrides
@@ -131,6 +133,7 @@ func (p *installParams) register(fs *pflag.FlagSet) {
 	fs.BoolVar(&p.noPush, "no-push", false, "create a local committed workspace without pushing (requires --no-bootstrap)")
 	fs.BoolVar(&p.noBootstrap, "no-bootstrap", false, "do not install ArgoCD or apply its root Application")
 	fs.BoolVar(&p.noSync, "no-sync", false, "bootstrap ArgoCD and the ApplicationSet but leave child Applications unsynced")
+	fs.BoolVar(&p.noPrune, "no-prune", false, "on an upgrade, keep the objects a component no longer deploys and only list them")
 
 	o := &p.overrides
 	fs.StringArrayVar(&o.ValueFiles, "values", nil, "values file for one component, as <component>=<file>; repeatable (check validates bud's against --chart)")
@@ -141,6 +144,7 @@ func (p *installParams) register(fs *pflag.FlagSet) {
 	fs.StringArrayVar(&o.SecretValues, "set-secret", nil, "like --set, but the value is committed SOPS-encrypted")
 	fs.StringArrayVar(&o.Env, "env", nil, "extra environment variable for one Bud service, as <service>.<NAME>=<value> (global for every service); repeatable")
 	fs.StringArrayVar(&o.SecretEnv, "env-secret", nil, "like --env, but the value is committed SOPS-encrypted")
+	fs.StringArrayVar(&o.DisabledServices, "disable-service", nil, "leave one Bud service out of the installation, such as budsim or askbud; repeatable")
 	p.isSet = fs.Changed
 }
 
@@ -185,6 +189,7 @@ func runInstall(ctx context.Context, out io.Writer, p *installParams) error {
 			NoPush:          p.noPush,
 			NoBootstrap:     p.noBootstrap,
 			NoSync:          p.noSync,
+			NoPrune:         p.noPrune,
 			Yes:             p.yes,
 		},
 		Client:    client,
@@ -209,7 +214,7 @@ func runInstall(ctx context.Context, out io.Writer, p *installParams) error {
 	case p.dryRun == "render":
 		return renderCharts(ctx, out, plan, client, p)
 	}
-	printInstallPlan(out, plan, p)
+	printInstallPlan(out, plan, p, installedCharts(ctx, client, plan.Spec.Environment))
 	if p.dryRun != "" {
 		return nil
 	}
@@ -274,7 +279,26 @@ func (p installPrinter) Step(_ install.Phase, message string) { fmt.Fprintln(p.o
 
 func (installPrinter) PhaseFinished(install.Phase, error) {}
 
-func printInstallPlan(out io.Writer, plan *install.Plan, p *installParams) {
+// installedCharts reads what each component of an already installed
+// environment deploys, as "chart version", keyed by component. It is nil when
+// the cluster cannot be read or the environment is not installed there, which
+// makes the run a first install.
+func installedCharts(ctx context.Context, client *k8s.Client, environment string) map[string]string {
+	if client == nil {
+		return nil
+	}
+	report, err := status.Collect(ctx, client, environment)
+	if err != nil || len(report.Environments) != 1 {
+		return nil
+	}
+	out := map[string]string{}
+	for _, a := range report.Environments[0].Applications {
+		out[a.Component] = a.Chart + " " + shortRevision(a.Revision)
+	}
+	return out
+}
+
+func printInstallPlan(out io.Writer, plan *install.Plan, p *installParams, installed map[string]string) {
 	s := plan.Spec
 	fmt.Fprintln(out, "Bud GitOps installation plan")
 	fmt.Fprintln(out, "  Environment:", s.Environment)
@@ -284,18 +308,44 @@ func printInstallPlan(out io.Writer, plan *install.Plan, p *installParams) {
 	fmt.Fprintln(out, "  Ingress / storage:", s.IngressClass, "/", s.StorageClass)
 	fmt.Fprintf(out, "  Capacity: %d GiB models, %d expected models, %d concurrent deployments\n", s.ModelStorageGi, s.Models, s.Deployments)
 	fmt.Fprintln(out, "  Bud Studio:", yesNo(s.BudStudio))
+	if off := components.DisabledBudServices(s.Values["bud"]); len(off) > 0 {
+		fmt.Fprintln(out, "  Bud services off:", strings.Join(off, ", "))
+	}
+	if installed != nil {
+		fmt.Fprintln(out, "  Installed: yes, this run upgrades it in place")
+	}
 	fmt.Fprintln(out, "  Components:")
+	planned := map[string]bool{}
 	for _, c := range plan.Bundle.Components {
 		src := c.Component.Source
 		version := src.Chart + " " + src.Version
+		current := src.Chart + " " + shortRevision(src.Version)
 		if src.GitPath != "" {
 			version = src.GitPath + " @ " + shortRevision(src.GitRevision)
+			current = src.GitPath + " " + shortRevision(src.GitRevision)
 		}
 		overridden := ""
 		if s.Values[c.Component.Name] != nil || s.SecretValues[c.Component.Name] != nil {
 			overridden = "  (overridden)"
 		}
-		fmt.Fprintf(out, "    %-24s %-20s %s%s\n", c.Component.Name, c.Component.Namespace, version, overridden)
+		change := ""
+		if was, ok := installed[c.Component.Name]; installed != nil && !ok {
+			change = "  (new)"
+		} else if ok && was != current {
+			change = "  (was " + was + ")"
+		}
+		planned[c.Component.Name] = true
+		fmt.Fprintf(out, "    %-24s %-20s %s%s%s\n", c.Component.Name, c.Component.Namespace, version, overridden, change)
+	}
+	var dropped []string
+	for name := range installed {
+		if !planned[name] {
+			dropped = append(dropped, name)
+		}
+	}
+	if len(dropped) > 0 {
+		sort.Strings(dropped)
+		fmt.Fprintln(out, "  Installed and not in this plan (ArgoCD deletes these Applications and what they deployed):", strings.Join(dropped, ", "))
 	}
 	fmt.Fprintln(out, "  Resume state:", plan.StatePath)
 	if plan.Resumed {
