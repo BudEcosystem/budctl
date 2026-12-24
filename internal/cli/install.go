@@ -490,10 +490,12 @@ func applyInstallFlags(s *spec.Spec, cfg *installParams) {
 	if cfg.isSet("registry-password") {
 		s.RegistryPassword = cfg.registryPass
 	}
-	if value := os.Getenv("BUD_REGISTRY_USER"); value != "" {
+	// NOTE: a flag wins over the environment, so a run can replace the
+	// account an exported variable still names.
+	if value := os.Getenv("BUD_REGISTRY_USER"); value != "" && !cfg.isSet("registry-user") {
 		s.RegistryUser = value
 	}
-	if value := os.Getenv("BUD_REGISTRY_PASSWORD"); value != "" {
+	if value := os.Getenv("BUD_REGISTRY_PASSWORD"); value != "" && !cfg.isSet("registry-password") {
 		s.RegistryPassword = value
 	}
 	if cfg.isSet("admin-email") {

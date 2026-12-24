@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BudEcosystem/budctl/check"
+	"github.com/BudEcosystem/budctl/install/spec"
 	"github.com/spf13/cobra"
 )
 
@@ -241,5 +242,30 @@ func TestCheckParsesAnInstallCommandLine(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("check rejected an install command line: %v", err)
+	}
+}
+
+// The environment fills in the registry account, but a flag given on this
+// run replaces it: otherwise an exported, stale account cannot be changed.
+func TestRegistryFlagsWinOverTheEnvironment(t *testing.T) {
+	t.Setenv("BUD_REGISTRY_USER", "robot$old")
+	t.Setenv("BUD_REGISTRY_PASSWORD", "old-token")
+	apply := func(args ...string) spec.Spec {
+		p := &installParams{globalFlags: &globalFlags{}}
+		cmd := &cobra.Command{}
+		p.register(cmd.Flags())
+		if err := cmd.ParseFlags(args); err != nil {
+			t.Fatal(err)
+		}
+		var s spec.Spec
+		applyInstallFlags(&s, p)
+		return s
+	}
+	if s := apply(); s.RegistryUser != "robot$old" || s.RegistryPassword != "old-token" {
+		t.Fatalf("environment not used: %q", s.RegistryUser)
+	}
+	s := apply("--registry-user", "robot$new", "--registry-password", "new-token")
+	if s.RegistryUser != "robot$new" || s.RegistryPassword != "new-token" {
+		t.Fatalf("flags did not win: %q", s.RegistryUser)
 	}
 }
